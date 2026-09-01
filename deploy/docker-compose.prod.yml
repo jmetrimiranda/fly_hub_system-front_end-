@@ -1,0 +1,19 @@
+# Sobreposição de produção. Usada só pelas unidades systemd, sempre com o
+# arquivo da raiz junto:
+#
+#   docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml up -d db
+#
+# Em produção **só o Postgres sobe pelo Compose**. Backend e MediaMTX viram
+# unidades systemd, e o frontend vira arquivo estático servido pelo nginx — por
+# isso não há nada aqui sobre eles.
+
+services:
+  db:
+    # A raiz publica `5432:5432`, ou seja, em todas as interfaces: na máquina de
+    # desenvolvimento isso é conveniência (um cliente de banco no host alcança).
+    # Numa máquina que fica na internet é o banco inteiro exposto à rede local,
+    # e a um encaminhamento de porta errado de distância de ficar exposto ao
+    # mundo. Quem precisa dele é o backend, na mesma máquina.
+    ports: !override
+      - "127.0.0.1:5432:5432"
+    restart: unless-stopped
