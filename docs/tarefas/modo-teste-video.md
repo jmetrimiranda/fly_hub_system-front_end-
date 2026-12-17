@@ -1,5 +1,11 @@
 # Modo de teste: vídeo local alternando com o stream ao vivo
 
+!!! note "Registro histórico"
+    Esta tarefa já foi executada. Na época, o protótipo estava montado somente
+    leitura em `/workspaces` do Dev Container; a montagem e a pasta local foram
+    removidas quando a migração terminou. Os caminhos do protótipo abaixo
+    apontam para o GitHub, no commit `9e6b6d7`.
+
 ## Contexto
 
 A tela Voo mostra o stream do drone. Para demonstrar a aplicação sem drone
@@ -40,8 +46,9 @@ backend/data/samples/
 `backend/data/samples/*.mp4` entra no `.gitignore`, pela mesma razão dos pesos:
 vídeo é binário grande e todo clone pagaria por ele.
 
-Verifique se `/workspaces/flyhub_connecting` tem algum vídeo de amostra que
-possa ser reaproveitado — ele é read-only, então copie, não referencie.
+Verifique se o protótipo ([`flyhub_connecting`](https://github.com/jmetrimiranda/flyhub_connecting/tree/9e6b6d7)) tem algum vídeo de
+amostra que possa ser reaproveitado — ele é read-only, então copie, não
+referencie.
 
 Se o arquivo não existir, o modo de teste fica **indisponível**: o botão aparece
 desabilitado com explicação de onde colocar o vídeo. Não invente placeholder nem
@@ -92,7 +99,7 @@ de uma coleta real, e acabaria em treinamento. É o mesmo problema que a marcaç
 
 ## Restrições
 
-- `/workspaces/flyhub_connecting` é read-only.
+- O protótipo ([`flyhub_connecting`](https://github.com/jmetrimiranda/flyhub_connecting/tree/9e6b6d7)) é read-only.
 - Nenhum `fetch`/`axios` fora de `services/api/`; nenhum caminho `/api/` montado
   à mão em componente — o ESLint bloqueia.
 - Chaves de cache só em `lib/queryKeys.ts`.

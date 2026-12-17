@@ -6,6 +6,10 @@
 #
 #   sudo ./deploy/install.sh
 #   sudo ./deploy/install.sh --skip-certbot     # atualização, sem tocar no TLS
+#   sudo ./deploy/install.sh --vision           # + torch/ultralytics (inferência)
+#   sudo CERTBOT_EMAIL=voce@dominio ./deploy/install.sh   # primeira emissão
+#
+# As opções combinam: `--skip-certbot --vision` é a atualização de produção.
 #
 # O guia completo — portas do roteador, reserva de DHCP, como parar tudo — está
 # em docs/rodar/producao.md. Este script é a parte automatizável dele; o que
@@ -13,13 +17,25 @@
 set -euo pipefail
 
 DOMAIN="${FLYHUB_DOMAIN:-flyhub-jorge.ddns.net}"
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SKIP_CERTBOT=0
-[ "${1:-}" = "--skip-certbot" ] && SKIP_CERTBOT=1
+# `pwd -P`: o caminho físico. Rodado através de um link simbólico (a ponte de
+# uma renomeação de pasta), `pwd` gravaria o caminho do link em /etc, e as
+# unidades quebrariam no dia em que a ponte saísse.
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+CERT="/etc/letsencrypt/live/$DOMAIN/fullchain.pem"
 
 say()  { printf '\n\033[36m==> %s\033[0m\n' "$*"; }
 warn() { printf '\033[33m    %s\033[0m\n' "$*"; }
 die()  { printf '\033[31mERRO: %s\033[0m\n' "$*" >&2; exit 1; }
+
+SKIP_CERTBOT=0
+VISION=""
+for arg in "$@"; do
+    case "$arg" in
+        --skip-certbot) SKIP_CERTBOT=1 ;;
+        --vision)       VISION=1 ;;
+        *) die "opção desconhecida: $arg (aceitas: --skip-certbot, --vision)" ;;
+    esac
+done
 
 [ "$(id -u)" -eq 0 ] || die "rode com sudo — o script escreve em /etc"
 
@@ -28,7 +44,7 @@ die()  { printf '\033[31mERRO: %s\033[0m\n' "$*" >&2; exit 1; }
 # escolha, não um descuido.
 OWNER="${SUDO_USER:-}"
 [ -n "$OWNER" ] || die "rode via sudo a partir do seu usuário, não como root direto"
-id -nG "$OWNER" | grep -qw docker || die "$OWNER precisa estar no grupo docker (usermod -aG docker $OWNER)"
+grep -qw docker <<<"$(id -nG "$OWNER")" || die "$OWNER precisa estar no grupo docker (usermod -aG docker $OWNER)"
 
 say "Repositório: $ROOT"
 say "Domínio: $DOMAIN"
@@ -39,6 +55,13 @@ for cmd in docker nginx python3 node npm; do
     command -v "$cmd" >/dev/null || die "$cmd não encontrado"
 done
 docker compose version >/dev/null 2>&1 || die "o plugin 'docker compose' não está instalado"
+# A emissão do certificado precisa do e-mail da conta no Let's Encrypt (avisos
+# de expiração). Vem do ambiente, não fixo no script, e é conferido aqui, antes
+# de qualquer mudança: descobrir a falta dele no meio deixaria o nginx na
+# configuração de arranque.
+if [ ! -f "$CERT" ] && [ "$SKIP_CERTBOT" -eq 0 ] && [ -z "${CERTBOT_EMAIL:-}" ]; then
+    die "não há certificado e CERTBOT_EMAIL está vazio: sudo CERTBOT_EMAIL=voce@dominio ./deploy/install.sh (ou --skip-certbot)"
+fi
 [ -f "$ROOT/.env" ] || die "$ROOT/.env não existe. Copie de .env.example e preencha."
 
 # O .env é o único lugar com segredo, e ele nunca entra no Git. Uma permissão
@@ -54,14 +77,10 @@ grep -q '^SECRET_KEY=.\+' "$ROOT/.env" || \
 
 # --- 2. backend: venv --------------------------------------------------------
 say "Ambiente Python do backend"
-if [ ! -x "$ROOT/.venv/bin/uvicorn" ]; then
-    sudo -u "$OWNER" python3 -m venv "$ROOT/.venv"
-fi
-sudo -u "$OWNER" "$ROOT/.venv/bin/pip" install --quiet --upgrade pip
-# `requirements.txt` e não `-e backend`: é o mesmo arquivo que o Dockerfile usa,
-# e o backend não é um pacote instalável (não há `[build-system]` no
-# pyproject.toml). A aplicação é encontrada pelo `WorkingDirectory` da unidade.
-sudo -u "$OWNER" "$ROOT/.venv/bin/pip" install --quiet -r "$ROOT/backend/requirements.txt"
+# Como o dono, nunca root, e com a HOME dele (`-H`): é lá que moram o uv e o
+# cache de pacotes. O venv.sh é idempotente e se recusa a apagar um venv
+# quebrado — nesse caso ele para aqui e diz o que fazer.
+sudo -u "$OWNER" -H "$ROOT/deploy/venv.sh" ${VISION:+--vision}
 
 # --- 3. frontend: build estático --------------------------------------------
 say "Build do frontend"
@@ -91,7 +110,6 @@ systemctl daemon-reload
 systemctl enable --now flyhub-mediamtx.service
 
 # --- 5. nginx ----------------------------------------------------------------
-CERT="/etc/letsencrypt/live/$DOMAIN/fullchain.pem"
 install -d -o www-data -g www-data /var/www/certbot
 
 install_nginx() {   # $1 = template
@@ -122,8 +140,13 @@ if [ ! -f "$CERT" ] && [ "$SKIP_CERTBOT" -eq 0 ]; then
     # `--webroot`, e não `--nginx`: o plugin do nginx REESCREVE a configuração,
     # e levaria embora os blocos de MJPEG e SSE — que são justamente a parte que
     # não pode ser gerada automaticamente.
+    #
+    # O webroot exige a porta 80 alcançável de fora. No Alienware a operadora
+    # bloqueia 80 e 443 de entrada: lá o site sai pelo Tailscale Funnel, que
+    # termina o TLS com certificado próprio, e este passo não se aplica — use
+    # `--skip-certbot` (docs/rodar/producao.md).
     certbot certonly --webroot -w /var/www/certbot -d "$DOMAIN" \
-        --non-interactive --agree-tos -m jorge.metri@exemplo.com
+        --non-interactive --agree-tos -m "${CERTBOT_EMAIL:?defina CERTBOT_EMAIL}"
 fi
 
 if [ -f "$CERT" ]; then
@@ -166,7 +189,12 @@ cat <<FIM
   Logs:       journalctl -u flyhub-backend -f
   Parar tudo: sudo systemctl stop flyhub-backend flyhub-mediamtx nginx
 
-  O 'start.sh' do M4TD NÃO deve rodar nesta máquina junto com estas unidades:
-  os dois MediaMTX disputam as portas 1935, 8554 e 9997.
+  Nesta máquina, NÃO suba o serviço 'mediamtx' do docker-compose.yml (nem
+  'docker compose up' sem nomear o serviço): ele disputa as portas 1935, 8554
+  e 9997 com o flyhub-mediamtx. O Compose aqui é só para o banco, sempre com
+  -f deploy/docker-compose.prod.yml.
+
+  Publicação atrás de operadora que bloqueia 80/443: Tailscale Funnel
+  apontando para https+insecure://localhost:443 ('tailscale funnel status').
 
 FIM

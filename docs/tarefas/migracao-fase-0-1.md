@@ -1,15 +1,21 @@
 # Migração M4TD — Fase 0 e 1: MediaMTX real e vídeo com inferência
 
+!!! note "Registro histórico"
+    Esta tarefa já foi executada. Na época, o protótipo estava montado somente
+    leitura em `/workspaces` do Dev Container; a montagem e a pasta local foram
+    removidas quando a migração terminou. Os caminhos do protótipo abaixo
+    apontam para o GitHub, no commit `9e6b6d7`.
+
 ## Contexto
 
-`/workspaces/flyhub_connecting` está montado **somente leitura**. É o M4TD: um
+O protótipo ([`flyhub_connecting`](https://github.com/jmetrimiranda/flyhub_connecting/tree/9e6b6d7)) é **somente leitura**. É o M4TD: um
 sistema funcionando, com as conexões reais, escrito em FastAPI + Jinja2 + SQLite.
 
 Ele não é "só as conexões" — é uma implementação completa do mesmo domínio. As
 rotas batem quase uma-a-uma com as desta plataforma. A decisão arquitetural é:
 
 - **Fica externo:** MediaMTX. É infraestrutura, um binário dirigido por config.
-  O `start.sh` do M4TD continua dono dele.
+  O [`start.sh`](https://github.com/jmetrimiranda/flyhub_connecting/blob/9e6b6d7/start.sh) do M4TD continua dono dele.
 - **Porta para cá:** leitor de quadros, `Detector`, coleta, split, Roboflow.
 - **Aposenta:** UI Jinja2, SQLite, SSE e camada de rotas do M4TD.
 
@@ -23,10 +29,10 @@ Portar da branch **`main`**, que é o que o `SPEC_ATUAL.md` documenta.
 
 Leia, nesta ordem:
 
-1. `/workspaces/flyhub_connecting/SPEC_ATUAL.md` — estado real do código
-2. `/workspaces/flyhub_connecting/PROMPT_PLATAFORMA.md` — §1.1 e §1.2
-3. `/workspaces/flyhub_connecting/app/` — a implementação
-4. `/workspaces/flyhub_connecting/capture.py`
+1. [`SPEC_ATUAL.md`](https://github.com/jmetrimiranda/flyhub_connecting/blob/9e6b6d7/SPEC_ATUAL.md) — estado real do código
+2. [`PROMPT_PLATAFORMA.md`](https://github.com/jmetrimiranda/flyhub_connecting/blob/9e6b6d7/PROMPT_PLATAFORMA.md) — §1.1 e §1.2
+3. [`app/`](https://github.com/jmetrimiranda/flyhub_connecting/tree/9e6b6d7/app) — a implementação
+4. [`capture.py`](https://github.com/jmetrimiranda/flyhub_connecting/blob/9e6b6d7/capture.py)
 
 Esta tarefa descreve o contrato e as restrições. Os nomes de arquivo e a
 estrutura interna do M4TD você descobre lendo, não assumindo.
@@ -67,7 +73,7 @@ Sem código. Faz os quatro indicadores refletirem um broker de verdade.
 
 ## Verificação da Fase 0
 
-Com o M4TD no ar (`./start.sh` no host) e o stream sintético:
+Com o M4TD no ar ([`./start.sh`](https://github.com/jmetrimiranda/flyhub_connecting/blob/9e6b6d7/start.sh) no host) e o stream sintético:
 
 ```bash
 ffmpeg -re -f lavfi -i testsrc=size=960x720:rate=30 \
@@ -178,7 +184,7 @@ causa mais comum de queda da captura. Detecte a mudança e avise na tela.
 ## Restrições
 
 - Não porte a UI Jinja2, o SQLite, o SSE nem as rotas do M4TD.
-- Não modifique nada em `/workspaces/flyhub_connecting` — é read-only e é
+- Não modifique nada no protótipo ([`flyhub_connecting`](https://github.com/jmetrimiranda/flyhub_connecting/tree/9e6b6d7)) — é
   referência.
 - Nenhum `fetch`/`axios` fora de `services/api/` — o ESLint bloqueia.
 - Rotas continuam finas: a regra fica em service ou integration.

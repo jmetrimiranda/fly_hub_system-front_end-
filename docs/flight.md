@@ -21,8 +21,9 @@ Duas consequências que costumam surpreender quem chega ao projeto:
    aeronave e só mudam no portal da DJI. A interface mostra os valores; não
    oferece controle que não existe.
 2. **O endereço não muda mais entre reinícios — desde que haja host fixo.**
-   Com `FLYHUB_PUBLIC_HOST` definido (o `PUBLIC_HOST` do `start.sh` do M4TD), o
-   endereço é estável; o túnel só existe para máquina sem IP público, e é o
+   Com `FLYHUB_PUBLIC_HOST` definido (o `PUBLIC_HOST` do
+   [`start.sh`](https://github.com/jmetrimiranda/flyhub_connecting/blob/9e6b6d7/start.sh)
+   do M4TD; em produção, `flyhub-jorge.ddns.net`), o endereço é estável; o túnel só existe para máquina sem IP público, e é o
    endereço *dele* que muda a cada reinício. Em qualquer um dos dois casos,
    depois de colar o endereço no FlightHub é preciso reeditar o canal de
    encaminhamento e desligar e religar o toggle — sem isso o drone continua
@@ -176,13 +177,21 @@ cru achando que o modelo não detectou nada é pior que não ver vídeo.
 `ultralytics` é importado **dentro** da função de carga, nunca no topo do
 módulo: ele arrasta torch (~2,5 GB) e a aplicação precisa subir sem ele. Por
 isso ele mora em `backend/requirements-vision.txt`, separado. Os pesos são
-recarregados sozinhos quando o arquivo muda — o operador copia o `best.pt` para
-`MODELS_DIR` com a aplicação no ar e a tela muda de estado em segundos.
+recarregados sozinhos quando o arquivo muda — o `make export` do repositório do
+modelo grava o `best.pt` em `MODELS_DIR` com a aplicação no ar e a tela muda de
+estado em segundos. Em produção nativa, o `.venv` precisa ter sido criado com
+`deploy/venv.sh --vision`.
 
 ### O modelo: entrega, toggle e vigia
 
-Quem treina copia dois arquivos para `models/` (montada como `/models`) e não
-faz mais nada. A cadeia que sustenta essa promessa:
+Quem treina roda `make evaluate && make export` no repositório
+`modelo_visao_computacional_protecao_correia` e não faz mais nada. O export
+copia o `best.pt` e **depois** o `metrics.json` para `MODELS_DIR`, cada um por
+arquivo temporário com troca de nome atômica, e recusa um `metrics.json` que não
+seja daquele `best.pt` (sha256). `MODELS_DIR` é a `models/` da raiz do
+repositório: caminho **absoluto** em produção nativa
+(`/home/jorgemetri/Desktop/git_repositories/beltsentinel/models`) e `/models`
+dentro de container. A cadeia que sustenta essa promessa:
 
 | Peça | Arquivo | Responsabilidade |
 | --- | --- | --- |
@@ -205,6 +214,36 @@ ao receber um modelo novo — e cada alternância pagaria de novo o custo da car
 
 O estado do toggle vive em `app_settings`, não em memória: reiniciar o backend
 não pode religar sozinho um modelo que o operador desligou de propósito.
+
+**O modelo em produção** (entregue em 17/dez) tem uma classe só,
+`Desprotegido` (grade de proteção faltando), e pede limiar **0,5**. Com o 0,25
+padrão de `MODEL_CONF`, ele dá alarme falso em 1/70 negativas do valid e 2/49 do
+test; com 0,5, em nenhuma, e ainda detecta 36/36. O limiar entra pelo `.env`
+(`MODEL_CONF=0.5`) e exige reiniciar o backend, até a plataforma ler o
+`limiar_recomendado` do `metrics.json`
+([pendência registrada](tarefas/pos-modelo-desprotegido.md)).
+
+Para conferir na tela Voo:
+
+- o badge diz `MODELO best.pt`;
+- o painel Modelo lista a classe `Desprotegido`, com mAP@50, precisão e recall;
+- com vídeo passando, o HUD diz `modelo ativo N det`;
+- cada caixa leva o rótulo `Desprotegido 0.xx`.
+
+Pela API, com sessão ([ADR 007](decisions/007-autenticacao-senha-unica.md)):
+
+```bash
+# 🖥️ HOST
+read -rp 'Usuário: ' U; read -rsp 'Senha: ' P; echo
+jq -n --arg u "$U" --arg p "$P" '{username:$u,password:$p}' \
+ | curl -s -c /tmp/bs.cookie -H 'content-type: application/json' --data @- \
+   localhost:8000/api/v1/auth/login >/dev/null; unset P
+curl -s -b /tmp/bs.cookie localhost:8000/api/v1/model \
+ | jq '{active, classes, conf, error, sha: .metrics.weights_sha256}'
+```
+
+O esperado é `active: true`, `classes: ["Desprotegido"]`, `conf: 0.5`,
+`error: null` e o `sha` igual ao `sha256sum` de `MODELS_DIR/best.pt`.
 
 O passo a passo para quem só treina está em
 [Onde colocar o peso do modelo](modelo/index.md).
@@ -611,8 +650,9 @@ ou um `curl` chegam na mesma rota.
 Liga e desliga o consumo do stream pelo modelo. Este projeto **não executa** a
 inferência — comanda o processo que a outra equipe entrega e reporta o estado.
 
-Quando não há arquivo de pesos em `/models/best.pt`, a aplicação roda em
-passthrough: o vídeo passa intacto e nada é detectado. A interface diz isso com
+Quando não há arquivo de pesos em `MODELS_DIR/best.pt` (em produção,
+`/home/jorgemetri/Desktop/git_repositories/beltsentinel/models/best.pt`), a
+aplicação roda em passthrough: o vídeo passa intacto e nada é detectado. A interface diz isso com
 todas as letras em vez de mostrar um estado vazio ambíguo.
 
 O estado hoje vive em memória (`PipelineService`). Ao rodar mais de uma réplica,

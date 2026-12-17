@@ -111,15 +111,30 @@ máquina tem containers de outros projetos rodando.
 ## Entrega do modelo
 
 Uma pessoa **só** treina e entrega o `.pt`. Ela não edita código, não edita
-configuração e não roda migration. O fluxo dela é: treina em
-`notebooks/treino-yolo.ipynb` → copia `best.pt` e `metrics.json` para `models/`
-→ confere o badge na tela Voo → commita o notebook (os pesos vão para o
-`.gitignore`) → `develop` → `release` → `main`.
+configuração e não roda migration. O treino mora noutro repositório,
+`modelo_visao_computacional_protecao_correia` (branch `entrega-beltsentinel`),
+e o fluxo dela é: treina lá → `make evaluate && make export` → confere o badge
+na tela Voo. **Sem reiniciar nada.**
+
+O `make export` copia primeiro o `best.pt` e depois o `metrics.json` para a
+pasta `models/` desta plataforma (padrão `../beltsentinel/models`;
+`BELTSENTINEL_MODELS_DIR` troca o destino), com troca atômica de nome, recusa
+um `metrics.json` que não seja daquele `best.pt` (sha256) e guarda o histórico
+em `reports/entregas/` do repositório do modelo. Em produção nativa
+`MODELS_DIR` no `.env` é o caminho **absoluto** dessa pasta; `/models` só
+existe dentro de container. O `notebooks/treino-yolo.ipynb` continua como
+alternativa, copiando os mesmos dois arquivos.
 
 **Se um passo exigir mexer na aplicação, o desenho falhou** — corrija o desenho,
 não acrescente instrução. Não existe endpoint de upload nem reinício: o vigia em
 `services/model_service.py` percebe o arquivo, lê o `metrics.json`, grava em
 `model_metrics` e publica `model.changed`.
+
+Exceção conhecida, até a plataforma ler `limiar_recomendado` do
+`metrics.json`: o limiar vem de `MODEL_CONF` no `.env` (padrão 0,25 no
+`config.py`) e mudar exige reiniciar o backend. O modelo `Desprotegido`
+entregue em 17/dez pede **0,5**. A tarefa que remove a exceção está em
+`docs/tarefas/pos-modelo-desprotegido.md`.
 
 Toggle e reload são ações **distintas**: `toggle` liga e desliga a inferência
 mantendo os pesos em memória, `reload` relê o disco. Juntá-las impediria
@@ -160,27 +175,55 @@ isso. Ele também precisa ficar **por dentro** do CORS — no Starlette o últim
 
 ## Ambiente
 
-Dev Container local. Workspace em `/workspaces/fly_hub_system-front_end-`,
-usuário `flyhub` (não-root). Banco em `db:5432`. Frontend em container próprio na
-5173. MediaMTX fica sob o profile `stream` e normalmente não está no ar em dev —
-as telas devem funcionar assim mesmo.
+**Produção (o Alienware):** nativa, via systemd, em
+`/home/jorgemetri/Desktop/git_repositories/beltsentinel`. `flyhub-backend`
+(uvicorn, um worker) roda no `.venv` da raiz, criado pelo uv com Python 3.12 e
+`--relocatable`, já com torch e ultralytics (`deploy/venv.sh --vision`);
+`flyhub-mediamtx` é Docker dirigido pelo systemd; o nginx serve
+`frontend/dist`; o Postgres é o container `flyhub-db-1` (volume
+`flyhub_pgdata`). A operadora bloqueia 80/443 de entrada, então o site sai por
+**Tailscale Funnel** (`https://beltsentinel.taild6484b.ts.net`); o RTMP do drone
+entra pela 1935 mapeada no roteador (`flyhub-jorge.ddns.net`, DDNS feito pelo
+próprio roteador). Guia: `docs/rodar/producao.md`.
+
+**Nunca abra o Dev Container nesta máquina.** Ele usa o compose da raiz (projeto
+`flyhub`) com `runServices: ["db", ...]` e `shutdownAction: "stopCompose"`:
+recria o `flyhub-db-1` de produção com a 5432 publicada em todas as interfaces
+(o `!override` para o loopback só existe em `deploy/docker-compose.prod.yml`), e
+fechar o VS Code para o banco de produção. Pelo mesmo motivo, nada de
+`docker compose up` sem o `-f deploy/docker-compose.prod.yml`, nem
+`docker compose down -v` ou `docker volume rm/prune` — `flyhub_pgdata` é o
+banco e `flyhub_appdata` guarda os datasets v0.7–v1.0.
+
+**Desenvolvimento (outro PC):** Dev Container. Workspace em
+`/workspaces/fly_hub_system-front_end-`, usuário `flyhub` (não-root). Banco em
+`db:5432`. Frontend em container próprio na 5173. MediaMTX fica fora do
+`runServices` do Dev Container (o serviço do Compose não tem profile) e
+normalmente não está no ar em dev — as telas devem funcionar assim mesmo.
 
 ## Contexto que muda o julgamento
 
-Isto não é greenfield. Existe um protótipo funcional (M4TD) em
-`/workspaces/flyhub_connecting/` que já faz MediaMTX, túnel, coleta,
-particionamento e SSE. O trabalho é migrar aquilo para esta arquitetura sem
-perder o que funciona. Ao implementar uma integração, verifique primeiro como o
-protótipo resolve, em vez de inventar do zero.
+Isto não é greenfield, e a migração terminou. O protótipo M4TD
+(`flyhub_connecting`) fazia MediaMTX, túnel, coleta, particionamento e SSE; tudo
+isso foi portado para esta arquitetura. A pasta local foi removida e o código
+dele fica no GitHub, congelado no commit `9e6b6d7`
+(<https://github.com/jmetrimiranda/flyhub_connecting/tree/9e6b6d7>). Quando
+uma decisão herdada parecer estranha, confira lá como o protótipo resolvia
+antes de inventar do zero — e não volte a montá-lo no Dev Container.
 
 ## Pendências de decisão
 
 - Coordenadas GPS via FlightHub Sync (MQTT) ainda não implementadas. Quando
   forem, exigem interpolação entre amostras (~0,5 Hz) e frames (30 fps), e
   compensação da defasagem do pipeline de vídeo.
-- O M4TD mede o impacto da coleta no FPS (antes × durante) e avisa acima de 20%
+- O M4TD media o impacto da coleta no FPS (antes × durante) e avisava acima de 20%
   de queda. Os mecanismos de proteção foram portados; a medição que confirma que
   eles funcionaram, não.
+- O `metrics.json` traz o `weights.sha256` do `best.pt` que avaliou; a
+  plataforma usa esse valor como versão (`best@<sha12>`) e o devolve em
+  `/model`, mas não confere contra o arquivo carregado. Também não há
+  exemplos de predição na tela Modelo. Ambos registrados em
+  `docs/tarefas/pos-modelo-desprotegido.md`, junto com o limiar.
 
 Resolvidas na migração das fases 2–4:
 

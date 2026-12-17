@@ -5,15 +5,23 @@ resto desta documentação; para entregar um modelo treinado, veja
 [Onde colocar o peso do modelo](../modelo/index.md).
 
 !!! info "Isto é desenvolvimento"
-    Uvicorn com `--reload`, Vite em modo dev, MediaMTX pelo `start.sh` do M4TD —
-    tudo dependendo de terminal aberto. A instalação que sobe no boot e responde
-    por HTTPS na internet é outra, e está em
-    [A aplicação em produção](producao.md). Os dois caminhos **não** convivem na
-    mesma máquina: os dois MediaMTX disputariam as mesmas portas.
+    Uvicorn com `--reload`, Vite em modo dev, MediaMTX pelo serviço `mediamtx`
+    do Compose, quando precisar dele — tudo dependendo de
+    terminal aberto. A instalação que sobe no boot e responde por HTTPS na
+    internet é outra, e está em [A aplicação em produção](producao.md). Os dois
+    caminhos **não** convivem na mesma máquina: os dois MediaMTX disputariam as
+    mesmas portas.
+
+!!! danger "Nunca no Alienware de produção"
+    Este guia é para **outro PC**. Na máquina de produção, abrir o Dev Container
+    recria o `flyhub-db-1` de produção com a 5432 em todas as interfaces, e
+    fechar o VS Code para o banco. Ver
+    [A aplicação em produção](producao.md).
 
 **Toda linha de comando aqui é marcada com onde ela roda:**
 
-- 🖥️ **HOST** — seu terminal normal, em `~/Desktop/git_repositories/fly_hub_system-front_end-`
+- 🖥️ **HOST** — seu terminal normal, na pasta do clone (o `git clone` cria
+  `fly_hub_system-front_end-`; o nome da pasta não importa para o Dev Container)
 - 🐳 **CONTAINER** — terminal do VS Code dentro do Dev Container, prompt `flyhub@...`
 
 Confundir os dois é a causa mais frequente de erro aqui.
@@ -57,7 +65,7 @@ No VS Code, instale a extensão **Dev Containers**
 ### 2. 🖥️ HOST — configuração
 
 ```bash
-cd ~/Desktop/git_repositories/fly_hub_system-front_end-
+cd ~/Desktop/git_repositories/fly_hub_system-front_end-   # a pasta do seu clone
 cp .env.example .env
 git check-ignore -v .env         # precisa imprimir a linha do .gitignore
 ```
@@ -315,7 +323,7 @@ grep FLIGHT_SOURCE .env || echo 'FLIGHT_SOURCE=fake' >> .env
 Reinicie o uvicorn e confirme:
 
 ```bash
-curl -s localhost:8000/api/v1/flight/telemetry | python3 -m json.tool
+curl -s -b /tmp/flyhub.cookie localhost:8000/api/v1/flight/telemetry | python3 -m json.tool
 ```
 
 Latitude perto de `-20.78`, longitude perto de `-40.57`, e os valores mudam entre
@@ -440,7 +448,8 @@ Antes de rebuildar, confirme o caminho absoluto:
 dcf config | grep -A3 'workspaces/fly_hub'
 ```
 
-O campo `source:` tem de terminar em `/fly_hub_system-front_end-`.
+O campo `source:` tem de ser a pasta do clone (por padrão termina em
+`/fly_hub_system-front_end-`), e não a pasta acima dela.
 
 ### `does not exist` ao abrir terminal
 
@@ -552,24 +561,32 @@ repositório, ou a inferência está **desligada** no toggle da tela Voo — o b
 diz `MODELO DESLIGADO — vídeo cru`, e o estado sobrevive a reinício de
 propósito.
 
-### `mediamtx` do Compose brigando com o MediaMTX do M4TD
+### `mediamtx` do Compose brigando com outro MediaMTX
 
-O `docker-compose.yml` traz um serviço `mediamtx`, e o M4TD sobe **outro** no
-host, pelo `./start.sh`. Os dois disputam as portas 1935, 8554 e 9997 — e é o do
-host que tem o stream de verdade, porque é nele que o FlightHub publica.
+O `docker-compose.yml` traz um serviço `mediamtx` (sem profile: um `docker compose up`
+sem nome de serviço também o sobe). Ele quer
+as portas 1935, 8554 e 9997. Se outro MediaMTX já estiver no ar na mesma
+máquina, os dois disputam as portas e o resultado é conflito ou um broker vazio
+respondendo no lugar do certo.
 
-Por isso `mediamtx` foi tirado do `runServices` do `.devcontainer/devcontainer.json`
-nesta máquina: com o do host no ar, subir o do Compose junto só produz conflito
-de porta e um broker vazio respondendo no lugar do certo.
+Na migração, esse outro era o MediaMTX que o
+[`start.sh`](https://github.com/jmetrimiranda/flyhub_connecting/blob/9e6b6d7/start.sh)
+do protótipo M4TD subia no host. Por isso o `mediamtx` não está no
+`runServices` do `.devcontainer/devcontainer.json`. Hoje o protótipo saiu de
+cena, e o único outro MediaMTX é o `flyhub-mediamtx` da **produção**, numa
+máquina onde o Dev Container não deve ser aberto.
 
-**Em Codespaces vale o contrário:** lá não há MediaMTX no host, e o serviço do
-Compose é o único broker disponível — sem ele, `FLIGHT_SOURCE=real` não acha
+Num PC de desenvolvimento, suba o do Compose quando precisar de stream:
+
+```bash
+# 🖥️ HOST
+docker compose up -d mediamtx
+scripts/fake_stream.sh                 # publica um padrão de teste em live/m4td
+```
+
+**Em Codespaces vale o mesmo:** lá não há MediaMTX no host, e o serviço do
+Compose é o único broker disponível. Sem ele, `FLIGHT_SOURCE=real` não acha
 nada.
-
-Hoje isso é decidido editando o `runServices` à mão, por ambiente. Não há
-solução definitiva no repositório, e resolver de vez está fora do escopo da
-tarefa que registrou esta nota. Se o `dcf ps` mostrar `mediamtx` de pé numa
-máquina que também roda o M4TD, é este o caso.
 
 ### Cards do Dashboard zerados
 

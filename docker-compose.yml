@@ -28,7 +28,7 @@ services:
     # forma `${VAR:-padrao}` é interpolada pelo Compose a cada comando, lendo o
     # .env da raiz na hora — e a mudança de valor faz o `up -d` recriar o
     # container. O padrão é o que funciona no Compose puro, sem Dev Container:
-    # MediaMTX no profile `stream`, dentro desta rede. Quem não tem .env sobe
+    # o serviço `mediamtx` deste Compose, dentro desta rede. Quem não tem .env sobe
     # igual; quem tem, manda.
     environment:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-flyhub}:${POSTGRES_PASSWORD:-flyhub}@db:5432/${POSTGRES_DB:-flyhub}
@@ -62,10 +62,15 @@ services:
       # este caminho existir dentro do container. Ver models/README.md.
       MODELS_DIR: "${MODELS_DIR:-/models}"
       MODEL_WEIGHTS: "${MODEL_WEIGHTS:-/models/best.pt}"
-    # O MediaMTX do M4TD roda no host, fora deste Compose. Em Linux o nome
+    # Para alcançar um MediaMTX que rode no host, fora deste Compose (em
+    # produção é a unidade `flyhub-mediamtx.service`, de deploy/; nunca os
+    # dois juntos, porque disputam 1935/8554/9997). Em Linux o nome
     # `host.docker.internal` não existe por padrão — sem esta linha ele não
     # resolve e `FLIGHT_SOURCE=real` não acha o broker. É preferível ao IP da
     # rede local no .env, que muda quando o DHCP renova.
+    #
+    # Este serviço não roda na produção nativa: lá o .env tem MODELS_DIR e
+    # DATA_ROOT com caminhos do host, que não existem dentro do container.
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:

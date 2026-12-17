@@ -25,9 +25,21 @@ dependencies = [
 
 [project.optional-dependencies]
 # Inferência de verdade. Sem isto o detector roda em passthrough — ver
-# `backend/requirements-vision.txt`.
+# `backend/requirements-vision.txt`, que repete estes pinos e explica a
+# instalação (`deploy/venv.sh --vision`).
+#
+# Versões fixas, as mesmas do repositório do modelo: o YOLO26 exige ultralytics
+# 8.4, e o torch do PyPI para Linux x86_64 já é CUDA 13 (inclui sm_120, a GPU
+# desta máquina). Trocar um sem o outro é trocar o ambiente em que o modelo foi
+# avaliado.
+#
+# O ultralytics declara `opencv-python`, que grava a mesma pasta `cv2/` que o
+# `opencv-python-headless` acima. Dois pacotes no mesmo diretório: desinstalar
+# um quebra o outro. O `deploy/venv.sh` exclui o `opencv-python` da resolução.
 vision = [
-  "ultralytics>=8.3",
+  "torch==2.14.1",
+  "torchvision==0.29.2",
+  "ultralytics==8.4.131",
 ]
 dev = [
   "pytest>=8.3",

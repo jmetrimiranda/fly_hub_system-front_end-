@@ -68,9 +68,11 @@ Regras que valem a pena conhecer antes de escrever código:
 
 ## Migração do protótipo M4TD
 
-Já existe um protótipo funcional em `flyhub_connecting/` que faz a fatia
-vertical: MediaMTX, túnel, coleta de frames, particionamento, listagem de
-datasets, SSE. **Este projeto não recomeça do zero.**
+Existia um protótipo funcional, o M4TD
+([`flyhub_connecting`, commit `9e6b6d7`](https://github.com/jmetrimiranda/flyhub_connecting/tree/9e6b6d7)), que fazia a fatia vertical:
+MediaMTX, túnel, coleta de frames, particionamento, listagem de datasets, SSE.
+**Este projeto não recomeçou do zero.** A migração terminou e a pasta local do
+protótipo foi removida; o código continua no GitHub para consulta.
 
 | Do protótipo | Destino |
 | --- | --- |

@@ -1,7 +1,9 @@
 # Migração do M4TD
 
-O M4TD (`/workspaces/flyhub_connecting`) é um sistema funcionando: FastAPI +
-Jinja2 + SQLite, com as conexões reais de ponta a ponta. Ele não é "só as
+O M4TD ([`flyhub_connecting`](https://github.com/jmetrimiranda/flyhub_connecting/tree/9e6b6d7)) era um sistema funcionando:
+FastAPI + Jinja2 + SQLite, com as conexões reais de ponta a ponta. A migração
+terminou; a pasta local foi removida, e o código fica no GitHub, congelado no
+commit `9e6b6d7`. Os caminhos do protótipo citados abaixo são desse commit. Ele não é "só as
 conexões" — é uma implementação completa do mesmo domínio, e as rotas batem
 quase uma a uma com as desta plataforma.
 
@@ -9,7 +11,7 @@ A decisão arquitetural da migração:
 
 | O que | Destino |
 | --- | --- |
-| MediaMTX | **Fica externo.** É infraestrutura, um binário dirigido por config; o `start.sh` do M4TD continua dono dele. |
+| MediaMTX | **Fica externo.** É infraestrutura, um binário dirigido por config. Na migração, o [`start.sh`](https://github.com/jmetrimiranda/flyhub_connecting/blob/9e6b6d7/start.sh) do M4TD era o dono dele; em produção, hoje, é a unidade `flyhub-mediamtx`. |
 | Leitor de quadros, `Detector`, coleta, split, Roboflow | **Portados** para cá, adaptados às camadas desta arquitetura. |
 | UI Jinja2, SQLite, SSE e rotas do M4TD | **Aposentados.** |
 
@@ -71,7 +73,7 @@ não.
 | `real` | MediaMTX e RTSP de verdade | nenhuma — depende do FlightHub Sync |
 | `mqtt` | — | reservado; levanta `NotImplementedError` na subida |
 
-`FLYHUB_PUBLIC_HOST` é o `PUBLIC_HOST` do `start.sh`: com ele o endereço RTMP
+`FLYHUB_PUBLIC_HOST` é o `PUBLIC_HOST` do [`start.sh`](https://github.com/jmetrimiranda/flyhub_connecting/blob/9e6b6d7/start.sh): com ele o endereço RTMP
 que o operador cola no FlightHub **não muda entre reinícios**. O túnel (bore)
 continua existindo como alternativa para máquina sem IP público, e o card Túnel
 passa a dizer "dispensado" em vez de "desligado" quando há host fixo.
@@ -234,11 +236,15 @@ voltou a gravar sozinha, que é o comportamento pretendido numa queda do broker.
 | Fatia | Estado |
 | --- | --- |
 | Telemetria GPS | Nenhum dos dois tem. Depende do FlightHub Sync (MQTT), e exigirá interpolação entre amostras (~0,5 Hz) e quadros (30 fps), mais compensação da defasagem do pipeline de vídeo. |
-| `POST /model/reload` | O `Detector` já expõe `reload()`; falta a rota, se ela for desejada aqui. |
+| Conferir o sha do peso | O `metrics.json` traz `weights.sha256` do `best.pt` avaliado. A plataforma usa o valor como versão e o devolve em `/model`, mas não confere contra o arquivo carregado. Registrado em [Pendências do modelo Desprotegido](tarefas/pos-modelo-desprotegido.md). |
+| Exemplos de predição na tela Modelo | O M4TD mostrava três imagens do conjunto de teste com as predições desenhadas, geradas em segundo plano com cache em disco ([`app/samples.py`](https://github.com/jmetrimiranda/flyhub_connecting/blob/9e6b6d7/app/samples.py)). Aqui o painel Modelo só tem números. Registrado na mesma tarefa. |
 | Medição de impacto da coleta no FPS | O M4TD amostra o FPS antes e durante a gravação e acende um aviso acima de 20% de queda (`IMPACT_THRESHOLD_PCT`). Aqui os mecanismos de proteção foram portados — fila limitada, `os.nice`, amostradora sem I/O —, mas a **medição** que confirma que eles funcionaram não. |
 | Agrupar o split por voo | Correto quando houver várias coletas; a interface de `assign_temporal_splits` não muda, só o critério de bloco. Ver [ADR 004](decisions/004-split-temporal.md). |
 
 ### Pendências resolvidas
+
+- **`POST /model/reload`.** A rota existe (`api/v1/routes/model.py`) e o painel
+  Modelo tem o botão **Recarregar**.
 
 - **Proporções do split.** A anotação de que "o M4TD usa 50/2/7" estava errada:
   `app/split.py` do protótipo usa `DEFAULT_RATIOS = {"train": 0.70, "valid":

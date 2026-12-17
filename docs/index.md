@@ -48,8 +48,9 @@ executa migrations e popula dados de demonstração.
 
 ## Ponto de partida real
 
-Já existe um protótipo funcional (`M4TD`, em `flyhub_connecting/`) que faz a
-fatia vertical: recebe RTMP via MediaMTX, expõe túnel, coleta frames, particiona
-e lista datasets. Este projeto **não recomeça do zero** — ele reorganiza aquele
-protótipo na arquitetura descrita aqui. O que muda e o que aproveita está em
-[Desenvolvimento](development.md#migração-do-protótipo-m4td).
+Existia um protótipo funcional (`M4TD`,
+[`flyhub_connecting` no commit `9e6b6d7`](https://github.com/jmetrimiranda/flyhub_connecting/tree/9e6b6d7)) que fazia a fatia vertical:
+recebia RTMP via MediaMTX, expunha túnel, coletava frames, particionava e
+listava datasets. Este projeto **não recomeçou do zero** — ele reorganizou
+aquele protótipo na arquitetura descrita aqui. O que muda e o que aproveita está em
+[Desenvolvimento](development.md#migracao-do-prototipo-m4td).

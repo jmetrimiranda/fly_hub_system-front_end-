@@ -1,13 +1,34 @@
 # Inferência de verdade — opcional.
 #
-# `ultralytics` arrasta torch (~2,5 GB). A aplicação sobe e funciona sem ele:
-# o detector responde em passthrough, devolvendo o quadro intacto e nenhuma
-# detecção, e a tela diz `SEM MODELO — vídeo cru`. Instale só onde houver
-# pesos treinados para rodar:
+# `ultralytics` arrasta torch (~3,5 GB baixados, se não estiverem em cache). A
+# aplicação sobe e funciona sem ele: o detector responde em passthrough,
+# devolvendo o quadro intacto e nenhuma detecção, e a tela diz
+# `SEM MODELO — vídeo cru`. Instale só onde houver pesos treinados para rodar.
 #
-#     pip install -r requirements-vision.txt
+# Instalação: pela raiz do repositório, como o seu usuário (nunca root):
+#
+#     deploy/venv.sh --vision
+#
+# Ele usa o uv com Python 3.12 e hardlink do cache — numa máquina que já tem
+# estes pacotes no cache do uv, quase não ocupa disco novo — e exclui o
+# `opencv-python` (ver abaixo).
+#
+# Por que não `pip install -r` direto: o ultralytics declara `opencv-python`,
+# que grava a mesma pasta `cv2/` do `opencv-python-headless` de
+# requirements.txt. Com os dois instalados, desinstalar ou atualizar um quebra
+# o outro em silêncio. Se for inevitável usar pip, desfaça a duplicata logo
+# depois:
+#
+#     pip uninstall -y opencv-python
+#     pip install --force-reinstall --no-deps opencv-python-headless
+#
+# Versões fixas, as mesmas do repositório do modelo: o YOLO26 exige ultralytics
+# 8.4, e o torch do PyPI para Linux x86_64 já é CUDA 13 (inclui sm_120). Mudar
+# aqui é mudar também o `vision` do pyproject.toml.
 #
 # O import é preguiçoso (dentro de `Detector._load`), então instalar ou
 # remover isto não exige mexer em código.
 -r requirements.txt
-ultralytics>=8.3
+torch==2.14.1
+torchvision==0.29.2
+ultralytics==8.4.131

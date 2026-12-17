@@ -1,9 +1,16 @@
 # A aplicação em produção
 
+!!! note "Registro histórico"
+    Esta tarefa já foi executada. Depois dela, a operadora passou a bloquear 80
+    e 443 de entrada, e a publicação mudou para o Tailscale Funnel; o protótipo
+    M4TD e o `start.sh` dele saíram desta máquina (o código fica no GitHub, no
+    commit `9e6b6d7`). O estado atual está em
+    [A aplicação em produção](../rodar/producao.md).
+
 ## Contexto
 
 Hoje a aplicação só existe enquanto alguém mantém terminais abertos: MediaMTX
-pelo `start.sh`, backend pelo `uvicorn --reload`, frontend pelo Vite em modo de
+pelo [`start.sh`](https://github.com/jmetrimiranda/flyhub_connecting/blob/9e6b6d7/start.sh) do M4TD, backend pelo `uvicorn --reload`, frontend pelo Vite em modo de
 desenvolvimento. Fechar o terminal ou reiniciar a máquina derruba tudo.
 
 Ela precisa subir sozinha no boot e ficar acessível pela internet, com HTTPS.
@@ -70,7 +77,7 @@ Redirecionar HTTP para HTTPS.
 
 Três unidades, em `/etc/systemd/system/`:
 
-- `flyhub-mediamtx.service` — o MediaMTX que hoje o `start.sh` sobe
+- `flyhub-mediamtx.service` — o MediaMTX que hoje o `start.sh` do M4TD sobe
 - `flyhub-backend.service` — uvicorn sem `--reload`, com workers adequados
 - nginx já tem a sua
 

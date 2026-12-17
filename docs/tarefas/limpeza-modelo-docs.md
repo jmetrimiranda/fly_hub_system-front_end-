@@ -1,5 +1,11 @@
 # Limpeza dos dados de demonstração, fluxo do modelo e documentação
 
+!!! note "Registro histórico"
+    Esta tarefa já foi executada. Na época, o protótipo estava montado somente
+    leitura em `/workspaces` do Dev Container; a montagem e a pasta local foram
+    removidas quando a migração terminou. Os caminhos do protótipo abaixo
+    apontam para o GitHub, no commit `9e6b6d7`.
+
 ## Contexto
 
 A plataforma passa a ser usada de verdade. Três frentes:
@@ -74,9 +80,8 @@ Crie na raiz, com:
   Roboflow, treina, gera as métricas, copia os pesos para o destino
 - `.gitignore` local ignorando `.ipynb_checkpoints/` e artefatos de treino
 
-Leia `/workspaces/flyhub_connecting/train/` e
-`/workspaces/flyhub_connecting/docs/treino/` — o M4TD já tem esse script e a
-documentação do ciclo. Porte, não reinvente.
+Leia [`train/`](https://github.com/jmetrimiranda/flyhub_connecting/tree/9e6b6d7/train) e [`docs/treino/`](https://github.com/jmetrimiranda/flyhub_connecting/tree/9e6b6d7/docs/treino) do
+protótipo — o M4TD já tem esse script e a documentação do ciclo. Porte, não reinvente.
 
 ## O destino dos pesos
 
@@ -200,7 +205,7 @@ notebook até a produção, e o que cada branch dispara.
 ## Restrições
 
 - Não porte a UI Jinja2, o SQLite nem as rotas do M4TD.
-- `/workspaces/flyhub_connecting` é read-only.
+- O protótipo ([`flyhub_connecting`](https://github.com/jmetrimiranda/flyhub_connecting/tree/9e6b6d7)) é read-only.
 - Nenhum `fetch`/`axios` fora de `services/api/`.
 - Rotas finas; regra em service.
 - Sem `localStorage`/`sessionStorage`.

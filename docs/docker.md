@@ -16,12 +16,14 @@ flowchart TB
     be -->|RTSP| mtx
 ```
 
-O `mediamtx` está sob o profile `stream` e só sobe quando pedido — quem está
-mexendo em interface não precisa de broker de vídeo:
+O `mediamtx` não tem profile: um `docker compose up` sem nome de serviço também
+o sobe. Quem está mexendo em interface não precisa de broker de vídeo, e o Dev
+Container o deixa fora do `runServices`. Nunca suba o do Compose na máquina de
+produção, onde a unidade `flyhub-mediamtx` já ocupa as portas:
 
 ```bash
-docker compose up                    # frontend, backend, db, docs
-docker compose --profile stream up   # inclui o mediamtx
+docker compose up -d db backend frontend docs   # sem o mediamtx
+docker compose up -d mediamtx                   # o broker, quando precisar
 ```
 
 ## Dockerfiles multi-stage

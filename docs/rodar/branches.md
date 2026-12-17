@@ -27,18 +27,20 @@ feature, e ninguém entende como.
 ## O caminho de um peso novo até produção
 
 O caso concreto, porque é o mais frequente e o que mais confunde: **o peso não
-percorre esse caminho.** O notebook percorre.
+percorre esse caminho.** Ele nem mora neste repositório.
 
 ```
-treina no notebook → copia best.pt para models/ → confere na tela Voo
+repositório modelo_visao_computacional_protecao_correia
+  make train → make evaluate → make export ──► models/ da plataforma
                                                         │
-                                          commit e push DO NOTEBOOK
+                                               confere na tela Voo
                                                         │
-                                            develop → release → main
+                              commit no repositório DO MODELO (não aqui)
 ```
 
-O `best.pt` está no `.gitignore` e não entra em branch nenhuma. O que é
-versionado é o notebook que o produziu — texto, com diff legível. Ver
+O `best.pt` está no `.gitignore` desta plataforma e não entra em branch
+nenhuma daqui. O que é versionado é o código que o produziu e o próprio peso
+entregue, no repositório do modelo (Git LFS). Ver
 [Onde colocar o peso do modelo](../modelo/index.md#por-que-os-pesos-nao-vao-para-o-git).
 
 Isso tem uma consequência prática que vale dizer em voz alta: **promover

@@ -1,7 +1,7 @@
 # Onde o peso do modelo mora
 
-Esta pasta é o **ponto de entrega** do modelo de visão. Quem treina copia dois
-arquivos para cá e não faz mais nada.
+Esta pasta é o **ponto de entrega** do modelo de visão. O `make export` do
+repositório do modelo copia dois arquivos para cá, e ninguém faz mais nada.
 
 ```
 models/
@@ -11,30 +11,52 @@ models/
 └── metrics.json    ← as métricas do treino  (ignorado pelo Git)
 ```
 
-Dentro do container ela aparece como `/models`, e é para lá que
-`MODELS_DIR` aponta. A aplicação lê `MODELS_DIR/best.pt`.
+A aplicação lê `MODELS_DIR/best.pt` e o `metrics.json` ao lado dele:
+
+| Onde a aplicação roda | `MODELS_DIR` |
+| --- | --- |
+| Produção nativa (Alienware) | `/home/jorgemetri/Desktop/git_repositories/beltsentinel/models`, **absoluto** |
+| Dev Container | `/models`, montada a partir desta pasta |
+
+`/models` só existe dentro de container. Em produção, com esse valor no `.env`,
+o badge diz `SEM MODELO` mesmo com o arquivo aqui.
 
 ---
 
-## O contrato, em cinco passos
+## O contrato
+
+O treino mora noutro repositório, `modelo_visao_computacional_protecao_correia`
+(branch `entrega-beltsentinel`):
 
 ```
-1. Treine em notebooks/treino-yolo.ipynb
-2. Copie best.pt e metrics.json para models/
-3. Confira em Voo que o badge mostra o nome do arquivo
-4. Commit e push do notebook — os pesos NÃO vão para o Git
-5. develop → release → main
+1. make train      treina (no repositório do modelo)
+2. make evaluate   P/R/mAP + alarme falso -> runs/detect/<treino>/metrics.json
+3. make export     copia best.pt e DEPOIS metrics.json para esta pasta
+4. Confira na tela Voo: badge "MODELO best.pt", classe Desprotegido, métricas
+5. Commit no repositório do modelo (reports/entregas/*.json)
 ```
+
+O `make export` confere que o `metrics.json` é daquele `best.pt` (sha256), copia
+cada arquivo para um temporário e troca de nome de forma atômica. O destino
+padrão é `../beltsentinel/models`; `BELTSENTINEL_MODELS_DIR` troca o destino.
+O `notebooks/treino-yolo.ipynb` continua como alternativa e copia os mesmos dois
+arquivos.
 
 **Se algum passo exigir editar código, editar configuração ou rodar um comando
-na aplicação, o desenho falhou e precisa ser corrigido** — não contornado com
+na aplicação, o desenho falhou e precisa ser corrigido**, e não contornado com
 uma instrução a mais aqui. Não há endpoint de upload, não há migration, não há
 reinício: a aplicação confere o arquivo sozinha, no máximo uma vez por segundo,
 e recarrega quando o `mtime` muda.
 
-O passo 3 é a verificação, não uma formalidade: é ele que separa "copiei o
-arquivo" de "a aplicação está usando o arquivo". O passo a passo com telas está
-em [Onde colocar o peso do modelo](../docs/modelo/index.md).
+A exceção conhecida é o limiar. O modelo `Desprotegido` pede **0,5**
+(`limiar_recomendado` do `metrics.json`). Enquanto a plataforma não lê esse
+campo, o valor vem de `MODEL_CONF` no `.env` (sem a linha, vale 0,25), e mudar
+exige reiniciar o backend.
+
+O passo 4 é a verificação, não uma formalidade. É ele que separa "copiei o
+arquivo" de "a aplicação está usando o arquivo". O passo a passo, com o `curl`
+autenticado que confere classe, limiar e sha256, está em
+[Onde colocar o peso do modelo](../docs/modelo/index.md).
 
 ---
 
@@ -47,14 +69,12 @@ qualquer finalidade — pagaria por cada treino já feito, inclusive os
 descartados. O histórico também não ajudaria a entender nada: o diff de dois
 arquivos binários de pesos não é legível.
 
-Por isso `models/*.pt` e `models/metrics.json` estão no `.gitignore`, e o que
-vai para o Git é o **notebook que os produz** — que é texto, tem diff legível e
-é o que de fato explica o modelo.
-
-Se um dia for preciso versionar os pesos mesmo assim, o caminho é **Git LFS**
-ou um **registry de modelos** (MLflow, W&B, um bucket versionado). Não o Git
-comum: ele não tem como devolver o espaço depois, e reescrever histórico para
-remover binários é uma operação que quebra o clone de todo mundo.
+Por isso `models/*.pt` e `models/metrics.json` estão no `.gitignore` desta
+plataforma. O peso **entregue** é versionado no repositório do modelo, por
+**Git LFS**, em `models/desprotegido/`, junto com o código que o produz e o
+histórico de entregas. Não o Git comum: ele não tem como devolver o espaço
+depois, e reescrever histórico para remover binários quebra o clone de todo
+mundo.
 
 ---
 

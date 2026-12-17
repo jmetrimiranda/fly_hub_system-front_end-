@@ -34,8 +34,23 @@ plataforma faz de verdade.
 - **Taxa:** o leitor respeita o FPS declarado no arquivo. Um vídeo sem taxa
   utilizável no contêiner é exibido a 30 fps.
 
-O protótipo M4TD (`/workspaces/flyhub_connecting`) **não** traz vídeo de amostra
-— foi verificado. Não existe arquivo para reaproveitar de lá.
+O protótipo M4TD ([`flyhub_connecting`, commit `9e6b6d7`](https://github.com/jmetrimiranda/flyhub_connecting/tree/9e6b6d7)) **não** traz
+vídeo de amostra — foi verificado. O que veio de lá foi o
+`scripts/fake_stream.sh`, que publica um vídeo no MediaMTX: serve para testar o
+caminho do stream na máquina de desenvolvimento, não substitui este modo.
+
+Para ver o modelo `Desprotegido` desenhando caixas, o vídeo precisa ter trecho
+de correia **sem** a grade de proteção. Um recorte do voo
+`data/raw/videos/DJI_20260924111101_0001_V.mp4` do repositório do modelo serve
+(as 11 falhas encenadas ficam entre os quadros 360 e 1440, de 12 a 48 s a
+29,97 fps). Mas é o mesmo voo do treino: o recorte prova que a cadeia funciona,
+não mede o modelo.
+
+```bash
+# 🖥️ HOST: 40 s a partir dos 10 s, H.264, sem áudio
+ffmpeg -ss 10 -i DJI_20260924111101_0001_V.mp4 -t 40 -an -c:v libx264 \
+       -preset veryfast -crf 23 -pix_fmt yuv420p voo-exemplo.mp4
+```
 
 ## O que o modo de teste não faz
 

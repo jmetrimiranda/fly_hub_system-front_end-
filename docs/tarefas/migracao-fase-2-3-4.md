@@ -1,21 +1,28 @@
 # Migração M4TD — Fases 2, 3 e 4: coleta, split e Roboflow
 
+!!! note "Registro histórico"
+    Esta tarefa já foi executada. Na época, o protótipo estava montado somente
+    leitura em `/workspaces` do Dev Container; a montagem e a pasta local foram
+    removidas quando a migração terminou. Os caminhos do protótipo abaixo
+    apontam para o GitHub, no commit `9e6b6d7`.
+
 ## Contexto
 
 As Fases 0 e 1 estão prontas: o backend fala com o MediaMTX real e a tela Voo
 mostra o vídeo com inferência. Falta o ciclo que dá sentido à plataforma —
 **voa → coleta → split → Roboflow → anota → treina**.
 
-`/workspaces/flyhub_connecting` está montado **somente leitura**. O M4TD já
+O protótipo ([`flyhub_connecting`](https://github.com/jmetrimiranda/flyhub_connecting/tree/9e6b6d7)) é **somente leitura**. O M4TD já
 implementa tudo isto, em FastAPI + Jinja2 + SQLite. Porte a lógica; a UI, o
 SQLite e as rotas dele ficam de fora.
 
 ### Leia antes de escrever código
 
-1. `/workspaces/flyhub_connecting/PROMPT_PLATAFORMA.md` — §1.3, §1.4, §2
-2. `/workspaces/flyhub_connecting/SPEC_ATUAL.md` — estado real
-3. `/workspaces/flyhub_connecting/app/` — a implementação
-4. `/workspaces/flyhub_connecting/docs/plataforma/` e `docs/treino/01-dataset.md`
+1. [`PROMPT_PLATAFORMA.md`](https://github.com/jmetrimiranda/flyhub_connecting/blob/9e6b6d7/PROMPT_PLATAFORMA.md) — §1.3, §1.4, §2
+2. [`SPEC_ATUAL.md`](https://github.com/jmetrimiranda/flyhub_connecting/blob/9e6b6d7/SPEC_ATUAL.md) — estado real
+3. [`app/`](https://github.com/jmetrimiranda/flyhub_connecting/tree/9e6b6d7/app) — a implementação
+4. [`docs/plataforma/`](https://github.com/jmetrimiranda/flyhub_connecting/tree/9e6b6d7/docs/plataforma) e
+   [`docs/treino/01-dataset.md`](https://github.com/jmetrimiranda/flyhub_connecting/blob/9e6b6d7/docs/treino/01-dataset.md)
 5. Nesta plataforma: `backend/app/services/splitting.py` — a função de split já
    existe, é pura e tem testes. **Use-a, não reimplemente.**
 
@@ -255,7 +262,7 @@ desta plataforma já trata falha parcial; confirme e complete.
 ## Restrições
 
 - Não porte a UI Jinja2, o SQLite nem as rotas do M4TD.
-- Não modifique `/workspaces/flyhub_connecting` — é read-only.
+- Não modifique o protótipo ([`flyhub_connecting`](https://github.com/jmetrimiranda/flyhub_connecting/tree/9e6b6d7)) — é read-only.
 - Nenhum `fetch`/`axios` fora de `services/api/` — o ESLint bloqueia.
 - Chaves de cache só em `lib/queryKeys.ts`.
 - Rotas finas; regra em service.
