@@ -1,8 +1,9 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ChakraProvider } from "@chakra-ui/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { system } from "@/theme";
+import { BRAND } from "@/lib/brand";
 import type { AuthSession } from "@/types/api";
 import { AuthGate } from "./AuthGate";
 
@@ -156,5 +157,55 @@ describe("LoginPage", () => {
 
     const senha = await screen.findByLabelText("Senha");
     expect(senha).toHaveAttribute("type", "password");
+  });
+});
+
+describe("LoginPage — marca e fundo", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    getSession.mockResolvedValue(session({ authenticated: false, username: null }));
+  });
+
+  afterEach(() => {
+    // jsdom não tem matchMedia; o teste de movimento reduzido instala um.
+    delete (window as { matchMedia?: unknown }).matchMedia;
+  });
+
+  it("mostra a marca e o vídeo de fundo, escondido de leitor de tela", async () => {
+    const { container } = renderGate();
+
+    expect(await screen.findByRole("heading", { name: BRAND.name })).toBeInTheDocument();
+    expect(screen.getByText(BRAND.tagline)).toBeInTheDocument();
+
+    const video = container.querySelector("video");
+    expect(video).not.toBeNull();
+    expect(video).toHaveAttribute("aria-hidden", "true");
+    expect(video).toHaveAttribute("autoplay");
+    expect(video).toHaveAttribute("loop");
+    expect(video).toHaveAttribute("poster", "/media/login-bg-poster.jpg");
+    expect(video?.muted).toBe(true);
+    // WebM antes do MP4: o navegador fica com o primeiro que souber tocar.
+    const sources = Array.from(video?.querySelectorAll("source") ?? []).map((s) =>
+      s.getAttribute("type"),
+    );
+    expect(sources).toEqual(["video/webm", "video/mp4"]);
+  });
+
+  it("com movimento reduzido, fica só o poster — nenhum vídeo é montado", async () => {
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: (query: string) => ({
+        matches: query === "(prefers-reduced-motion: reduce)",
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }),
+    });
+    const { container } = renderGate();
+
+    expect(await screen.findByRole("button", { name: "Entrar" })).toBeInTheDocument();
+    expect(container.querySelector("video")).toBeNull();
+    expect(screen.queryByRole("button", { name: /vídeo de fundo/ })).not.toBeInTheDocument();
   });
 });

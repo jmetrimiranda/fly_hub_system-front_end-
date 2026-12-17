@@ -108,6 +108,7 @@ app = FastAPI(
     title=settings.app_name,
     version="0.1.0",
     description=(
+        "BeltSentinel — AI Belt Guard Inspection. "
         "API da plataforma de inspeções por drone. "
         "Documentação completa em https://flyhub-docs.pages.dev"
     ),

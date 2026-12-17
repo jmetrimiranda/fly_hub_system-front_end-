@@ -2,6 +2,7 @@ import { Box, Flex, IconButton, Text } from "@chakra-ui/react";
 import { Moon, Sun } from "lucide-react";
 import { useLocation } from "react-router-dom";
 import { useColorMode } from "@/theme/color-mode";
+import { BRAND } from "@/lib/brand";
 
 const TITLES: Record<string, { crumb: string; title: string }> = {
   "/": { crumb: "Dashboard", title: "Visão geral" },
@@ -13,7 +14,7 @@ const TITLES: Record<string, { crumb: string; title: string }> = {
 export function Topbar() {
   const { pathname } = useLocation();
   const { isDark, toggleColorMode } = useColorMode();
-  const page = TITLES[pathname] ?? { crumb: "FlyHub", title: "" };
+  const page = TITLES[pathname] ?? { crumb: BRAND.name, title: "" };
 
   return (
     <Flex as="header" align="flex-end" justify="space-between" gap={4} mb={7}>

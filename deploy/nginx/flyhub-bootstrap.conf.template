@@ -22,7 +22,7 @@ server {
     # HTTPS, e sem HTTPS a senha trafegaria em texto puro — servir a tela de
     # login neste estado seria pior que não servir nada.
     location / {
-        return 503 "FlyHub: certificado ainda nao emitido. Veja deploy/install.sh.\n";
+        return 503 "BeltSentinel: certificado ainda nao emitido. Veja deploy/install.sh.\n";
         default_type "text/plain";
     }
 }

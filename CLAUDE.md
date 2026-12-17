@@ -1,4 +1,4 @@
-# FlyHub System
+# BeltSentinel — AI Belt Guard Inspection
 
 Plataforma de inspeções por drone. React 19 + FastAPI + PostgreSQL.
 
@@ -89,6 +89,9 @@ por arquivo, do componente React até a persistência.
 - **`docker compose build` não substitui o Rebuild do Dev Container.** O Compose
   constrói apenas o Dockerfile; as features (git, Node, Claude Code) vivem noutra
   camada e somem. O sintoma é `claude: command not found`.
+- **A marca é BeltSentinel; `flyhub*` nos identificadores técnicos é de
+  propósito.** Banco, volumes, unidades systemd, `FLYHUB_*` e o cookie
+  `flyhub_session` foram mantidos — não renomear sem plano de migração.
 
 ## Comandos
 

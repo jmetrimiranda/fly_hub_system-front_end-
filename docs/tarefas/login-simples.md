@@ -66,7 +66,7 @@ A mensagem de erro nunca distingue "usuário não existe" de "senha errada".
 
 ## Interface
 
-Tela de login simples: dois campos, um botão, a marca do FlyHub. Nada além
+Tela de login simples: dois campos, um botão, a marca do BeltSentinel. Nada além
 disso.
 
 Erro em texto claro, sem detalhe técnico. Quando bloqueado por tentativas, diga

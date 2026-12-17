@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     )
 
     # Aplicação
-    app_name: str = "FlyHub System API"
+    app_name: str = "BeltSentinel API"
     app_env: Literal["development", "staging", "production"] = "development"
     log_level: str = "INFO"
     api_prefix: str = "/api/v1"

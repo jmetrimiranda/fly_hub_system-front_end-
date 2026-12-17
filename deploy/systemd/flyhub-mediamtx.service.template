@@ -1,5 +1,5 @@
 [Unit]
-Description=FlyHub System — MediaMTX (broker RTMP/RTSP)
+Description=BeltSentinel — MediaMTX (broker RTMP/RTSP)
 Documentation=https://flyhub-docs.pages.dev/rodar/producao/
 After=network-online.target docker.service
 Wants=network-online.target

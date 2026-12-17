@@ -1,5 +1,5 @@
 [Unit]
-Description=FlyHub System — API
+Description=BeltSentinel — API
 Documentation=https://flyhub-docs.pages.dev/rodar/producao/
 # `network-online` e não `network`: o segundo só diz que a interface subiu, e o
 # backend consulta o MediaMTX e o Postgres no arranque.

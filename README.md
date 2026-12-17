@@ -1,4 +1,4 @@
-# FlyHub System
+# BeltSentinel — AI Belt Guard Inspection
 
 Plataforma web para gerenciamento e acompanhamento de inspeções realizadas com
 drones conectados ao **DJI FlightHub 2**.

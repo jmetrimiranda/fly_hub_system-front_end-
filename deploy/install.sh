@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Instala (ou atualiza) o FlyHub System como serviço desta máquina.
+# Instala (ou atualiza) o BeltSentinel como serviço desta máquina.
 #
 # Idempotente: rodar de novo depois de um `git pull` é o caminho normal de
 # atualização. Cada passo confere o que já existe antes de refazer.

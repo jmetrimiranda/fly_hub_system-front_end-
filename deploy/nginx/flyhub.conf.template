@@ -1,4 +1,4 @@
-# nginx do FlyHub System.
+# nginx do BeltSentinel.
 #
 # `__DOMAIN__` e `__ROOT__` são substituídos pelo `deploy/install.sh`. Não edite
 # a cópia instalada em /etc/nginx: edite este arquivo e rode o instalador de

@@ -8,3 +8,5 @@
 *.gltf binary
 *.pdf  binary
 *.gz   binary
+*.mp4  binary
+*.webm binary

@@ -4,6 +4,7 @@ import { Boxes, LayoutDashboard, LogOut, Plane, ScanSearch } from "lucide-react"
 import { useUiStore } from "@/stores/uiStore";
 import { useLogout, useSession } from "@/hooks/useAuth";
 import { StatusDot } from "@/components/ui/StatusDot";
+import { BrandMark } from "@/components/ui/BrandMark";
 
 const SECTIONS = [
   {
@@ -47,27 +48,7 @@ export function Sidebar() {
       borderRightWidth="1px"
       borderRightColor="border.subtle"
     >
-      <Flex align="center" gap={3} px={2} mb={8}>
-        <Flex
-          align="center"
-          justify="center"
-          w="36px"
-          h="36px"
-          rounded="control"
-          bg="accent.solid"
-          color="white"
-        >
-          <Plane size={18} />
-        </Flex>
-        <Box>
-          <Text fontWeight="800" letterSpacing="-0.02em" lineHeight="1">
-            FlyHub
-          </Text>
-          <Text textStyle="label" fontSize="10px">
-            Inspeções
-          </Text>
-        </Box>
-      </Flex>
+      <BrandMark px={2} mb={8} />
 
       {SECTIONS.map((section, index) => (
         <Box key={section.title ?? index} mb={6}>

@@ -1,5 +1,5 @@
 /**
- * Design system do FlyHub.
+ * Design system do BeltSentinel.
  *
  * A referência visual é o Purity UI (Chakra): fundo claro e frio, cards brancos
  * com sombra difusa, cantos generosos, acento em teal. O que este tema
@@ -75,6 +75,11 @@ const config = defineConfig({
       shadows: {
         card: { value: "0 18px 40px -24px rgba(15, 23, 42, 0.28)" },
         raised: { value: "0 24px 48px -20px rgba(15, 23, 42, 0.34)" },
+        // Card sobre o vídeo do login: mais sombra que o `card`, porque o fundo
+        // é escuro e se move — a borda precisa se descolar dele.
+        glass: { value: "0 32px 64px -24px rgba(2, 6, 23, 0.7)" },
+        // `textShadow` de texto escrito direto sobre vídeo ou foto.
+        onMedia: { value: "0 1px 2px rgba(0, 0, 0, 0.6)" },
       },
     },
     semanticTokens: {
@@ -88,6 +93,15 @@ const config = defineConfig({
         "fg.faint": { value: { base: "{colors.ink.400}", _dark: "{colors.ink.600}" } },
         "border.subtle": { value: { base: "{colors.ink.100}", _dark: "{colors.ink.800}" } },
         "accent.solid": { value: { base: "{colors.brand.500}", _dark: "{colors.brand.400}" } },
+        // Vidro do card do login. Opaco o bastante para o texto passar em WCAG AA
+        // com qualquer quadro do vídeo atrás (ink.600 sobre ele fica acima de 5:1);
+        // o desfoque é acabamento, não é ele que garante a leitura.
+        "bg.glass": {
+          value: { base: "rgba(255, 255, 255, 0.86)", _dark: "rgba(15, 23, 42, 0.82)" },
+        },
+        "border.glass": {
+          value: { base: "rgba(255, 255, 255, 0.6)", _dark: "rgba(148, 163, 184, 0.18)" },
+        },
       },
     },
     textStyles: {
