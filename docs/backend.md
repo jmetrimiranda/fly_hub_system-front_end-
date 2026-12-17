@@ -10,8 +10,25 @@ services/    toda a regra de negócio
 integrations/ FlightHub, MediaMTX, Roboflow
 models/      tabelas
 schemas/     contratos de API
-core/        config, logging, erros, event bus
+core/        config, logging, erros, event bus, segurança
+api/middleware.py  o guarda de sessão, antes de tudo
 ```
+
+## A porta de entrada
+
+Antes de qualquer rota existe o `SessionGuard` (`api/middleware.py`): **toda**
+requisição sob `/api/v1` — mais `/docs`, `/redoc` e `/openapi.json` — precisa de
+cookie de sessão válido. As exceções são quatro, declaradas numa lista só:
+`/auth/login`, `/auth/logout`, `/auth/me` e `/health`. Rota nova nasce
+protegida, sem precisar lembrar de nada.
+
+Duas armadilhas que o arquivo explica em detalhe e que não devem ser desfeitas:
+ele é **ASGI puro** e não `BaseHTTPMiddleware` (que embrulharia a resposta e
+quebraria o MJPEG e o SSE), e é registrado **antes** do CORS para acabar por
+dentro dele (no Starlette o último `add_middleware` é o mais externo).
+
+Uma senha só, sem usuários — e portanto sem saber quem fez o quê. A decisão e o
+preço estão no [ADR 007](decisions/007-autenticacao-senha-unica.md).
 
 Uma rota deve caber em poucas linhas:
 

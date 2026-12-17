@@ -1,0 +1,28 @@
+# Configuração de arranque, usada só até o certificado existir.
+#
+# O ovo e a galinha: a configuração definitiva referencia
+# `/etc/letsencrypt/live/__DOMAIN__/fullchain.pem`, e o nginx **se recusa a
+# subir** apontando para um certificado que não existe. Mas o certbot precisa do
+# nginx no ar para responder ao desafio HTTP na porta 80.
+#
+# Então o instalador sobe esta primeiro — só HTTP, sem TLS, servindo o desafio
+# e mais nada —, emite o certificado, e só então troca pela definitiva.
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name __DOMAIN__;
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+        default_type "text/plain";
+    }
+
+    # Nada da aplicação é servido aqui. Enquanto não há certificado, não há
+    # HTTPS, e sem HTTPS a senha trafegaria em texto puro — servir a tela de
+    # login neste estado seria pior que não servir nada.
+    location / {
+        return 503 "FlyHub: certificado ainda nao emitido. Veja deploy/install.sh.\n";
+        default_type "text/plain";
+    }
+}

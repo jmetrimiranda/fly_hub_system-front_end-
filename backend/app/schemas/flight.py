@@ -108,6 +108,27 @@ class EndpointUpdate(BaseModel):
         return value.rstrip("/")
 
 
+class TestModeState(ApiModel):
+    """Vídeo de teste: se está ligado, se há arquivo, e onde ele fica.
+
+    `available` e `enabled` são independentes. Sem arquivo o modo é
+    indisponível e o botão fica desabilitado dizendo o caminho — inventar um
+    quadro de espaço reservado faria o operador achar que o vídeo simplesmente
+    não carregou.
+    """
+
+    enabled: bool
+    available: bool
+    video_path: str
+    video_name: str
+    message: str
+    """Frase pronta para o operador. Sempre preenchida."""
+
+
+class TestModeToggle(BaseModel):
+    enabled: bool = Field(description="Exibir o vídeo de teste no lugar do stream ao vivo")
+
+
 class PreflightCheck(ApiModel):
     """Uma das condições que a coleta exige, com o que fazer se falhar.
 

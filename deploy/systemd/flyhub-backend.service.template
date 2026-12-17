@@ -1,0 +1,72 @@
+[Unit]
+Description=FlyHub System — API
+Documentation=https://flyhub-docs.pages.dev/rodar/producao/
+# `network-online` e não `network`: o segundo só diz que a interface subiu, e o
+# backend consulta o MediaMTX e o Postgres no arranque.
+After=network-online.target docker.service flyhub-mediamtx.service
+Wants=network-online.target flyhub-mediamtx.service
+# O Postgres continua em Docker, e sem o daemon não há banco.
+Requires=docker.service
+
+[Service]
+Type=exec
+User=__USER__
+Group=__USER__
+
+# É daqui que sai a configuração. O `pydantic-settings` procura `.env` e
+# `../.env` a partir do diretório corrente, e `__ROOT__/.env` é o segundo.
+#
+# NÃO se usa `EnvironmentFile=` de propósito, e a razão é uma armadilha real: o
+# systemd não trata `#` no meio da linha como comentário. `AUTH_SESSION_HOURS=12
+# # validade` — que é como o `.env.example` escreve — viraria a string
+# `12               # validade`, e o backend nem subiria. O `python-dotenv`, que
+# a aplicação já usa, corta o comentário corretamente.
+WorkingDirectory=__ROOT__/backend
+
+# O banco antes da API: sobe o container e espera ele ACEITAR CONEXÃO, que não
+# é a mesma coisa. Sem essa espera, o primeiro arranque depois de um boot pega o
+# Postgres ainda inicializando e morre com "connection refused".
+#
+# O laço mora num script, e não aqui: `$` em linha `Exec=` é expansão de
+# variável do systemd, não do shell — um `$(seq 1 60)` nesta linha é a classe de
+# erro que passa na revisão e falha no primeiro boot.
+ExecStartPre=__ROOT__/deploy/wait-for-db.sh __ROOT__
+ExecStartPre=__ROOT__/.venv/bin/alembic upgrade head
+
+# --workers 1, e isto NÃO é economia de recurso.
+#
+# A aplicação tem estado de processo que não é compartilhável: o `EventBus` do
+# SSE, o leitor de vídeo e o slot de quadros, o gravador da coleta, o detector,
+# o modo de teste e o contador de tentativas de login. Com dois workers, um
+# evento publicado em um não chega ao navegador ligado no outro, dois leitores
+# abririam o mesmo RTSP, e o modo de teste ligaria pela metade. O limite está
+# registrado no ADR 002; passar disto exige Redis Pub/Sub, não uma flag.
+#
+# --proxy-headers com --forwarded-allow-ips sustenta duas coisas: o `Secure` do
+# cookie (o backend só sabe que a requisição veio por HTTPS pelo cabeçalho que o
+# nginx põe) e o bloqueio de login por IP (sem isso, todo mundo compartilha o
+# contador do nginx). A lista é fechada em 127.0.0.1 de propósito: aceitar o
+# cabeçalho de qualquer origem deixaria cada tentativa inventar um IP.
+ExecStart=__ROOT__/.venv/bin/uvicorn app.main:app \
+    --host 127.0.0.1 --port 8000 \
+    --workers 1 \
+    --proxy-headers --forwarded-allow-ips=127.0.0.1
+
+# Uma coleta em andamento sobrevive a um SIGTERM: o `lifespan` grava o
+# `session.json` e deixa `raw/` consistente. 30 s é folga para isso terminar.
+KillSignal=SIGTERM
+TimeoutStopSec=30
+
+Restart=always
+RestartSec=5
+
+# `/var/lib/flyhub`, criado e com dono certo pelo próprio systemd. É para onde
+# `DATASETS_DIR` aponta em produção: em desenvolvimento `/data` é um volume do
+# Docker, e com o backend rodando nativo esse caminho não existiria.
+StateDirectory=flyhub
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

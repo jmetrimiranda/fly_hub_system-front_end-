@@ -25,7 +25,25 @@ export const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL ?? "/api/v1",
   timeout: 15_000,
   headers: { "Content-Type": "application/json" },
+  // O cookie de sessão é `httpOnly`: o JavaScript não o lê nem o escreve, só
+  // pede ao navegador que o envie. Sem esta linha ele fica de fora em
+  // desenvolvimento, onde a página (Vite, 5173) e a API (uvicorn, 8000) estão
+  // em origens diferentes — e toda requisição volta 401.
+  withCredentials: true,
 });
+
+/**
+ * O que fazer quando o servidor responde 401 em qualquer requisição.
+ *
+ * Quem registra é o `App`, com a invalidação da chave da sessão: assim a porta
+ * de entrada reaparece sozinha quando a sessão vence no meio do uso, venha o
+ * 401 de onde vier. Este arquivo não conhece TanStack Query, e não deve.
+ */
+let onUnauthorized: (() => void) | null = null;
+
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  onUnauthorized = handler;
+}
 
 /**
  * Converte qualquer falha no `ApiError` com mensagem já escrita para o
@@ -35,6 +53,10 @@ export const api = axios.create({
 api.interceptors.response.use(
   (response) => response,
   (error: AxiosError<{ error?: ApiErrorBody }>) => {
+    // Sessão vencida ou ausente. O aviso sai antes da tradução do erro para que
+    // a tela de login apareça mesmo se quem chamou engolir a rejeição.
+    if (error.response?.status === 401) onUnauthorized?.();
+
     const body = error.response?.data?.error;
     if (body) {
       return Promise.reject(new ApiError(body, error.response?.status));

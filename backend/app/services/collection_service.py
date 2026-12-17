@@ -55,6 +55,7 @@ from app.schemas.flight import (
 from app.services import dataset_storage as storage
 from app.services import split_runner
 from app.services.collection_runtime import INTERVAL_OPTIONS, recorder
+from app.services.video_service import VideoService
 
 log = get_logger(__name__)
 
@@ -73,6 +74,7 @@ class CollectionService:
         probe = await self._client.probe(settings.flyhub_stream_path)
         tunnel_up = await self._client.tunnel_up()
         disk = storage.disk_usage()
+        test_mode = VideoService.test_mode()
 
         stream_ready = probe.broker_up and probe.stream.ready
         disk_ok = disk.ok and not disk.over_limit
@@ -124,6 +126,26 @@ class CollectionService:
                     if disk_ok
                     else f"Acima de {disk.limit_pct:.0f}% a coleta não inicia. "
                     "Libere espaço em data/datasets."
+                ),
+            ),
+            PreflightCheck(
+                key="test_mode",
+                label="Modo de teste",
+                ok=not test_mode,
+                detail=(
+                    f"exibindo {settings.test_video_name}" if test_mode else "desligado"
+                ),
+                # Bloqueio, não aviso: um dataset gravado do vídeo de exemplo
+                # entraria no banco indistinguível de uma coleta real e acabaria
+                # em treinamento. É o mesmo problema que a marca `source`
+                # resolveu para os dados de demonstração — e ali a solução foi
+                # gravar a origem porque os dados já existiam; aqui dá para
+                # impedir que existam.
+                fix=(
+                    None
+                    if not test_mode
+                    else "Desligue o Vídeo de teste no card de vídeo. O que está na tela "
+                    "é um arquivo gravado, e o dataset sairia dele."
                 ),
             ),
         ]

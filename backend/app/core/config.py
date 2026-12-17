@@ -13,6 +13,13 @@ from urllib.parse import urlparse
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+# `backend/`, deduzido do próprio arquivo. As pastas da árvore do projeto —
+# hoje só `data/samples` — precisam resolver igual nos três modos de subir:
+# `uvicorn` a partir de `backend/` no Dev Container, `/app` no Compose puro e
+# o `pytest` a partir de qualquer diretório. Derivar do `__file__` é o único
+# que não depende do diretório corrente.
+BACKEND_ROOT = Path(__file__).resolve().parents[2]
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -66,6 +73,14 @@ class Settings(BaseSettings):
     model_conf: float = 0.25
     jpeg_quality: int = 80
 
+    # Vídeo de exemplo do modo de teste. Fica na árvore do projeto e **fora**
+    # de `/data`, pela mesma razão de `models/`: `/data` é volume gerido pelo
+    # Docker, e quem vai colocar o arquivo precisa de uma pasta que exista no
+    # repositório clonado. Ausência não é erro — é indisponibilidade, e a tela
+    # diz onde colocar. Ver `backend/data/samples/README.md`.
+    samples_dir: Path = BACKEND_ROOT / "data" / "samples"
+    test_video_name: str = "voo-exemplo.mp4"
+
     # Armazenamento
     data_root: Path = Path("/data")
     datasets_dir: Path = Path("/data/datasets")
@@ -106,6 +121,35 @@ class Settings(BaseSettings):
     # descartados quando o operador escolhe um intervalo longo. Aplica-se a
     # união das duas — nunca menos que o M4TD descartava.
     split_embargo_frames: int = 5
+
+    # Autenticação
+    # Senha única, compartilhada, para a aplicação inteira. Não há usuários nem
+    # papéis — ver ADR 007. As duas saem do .env de propósito: senha em
+    # código-fonte entra no Git, fica no histórico para sempre e é lida por
+    # quem tem o repositório mas não deveria ter a aplicação. E trocar a senha
+    # não pode exigir um commit.
+    #
+    # Vazias, a aplicação sobe e **recusa todo login**, dizendo o motivo. Não
+    # há padrão: um par embutido seria a senha real de toda instalação que
+    # esquecesse de trocá-la.
+    auth_user: str = ""
+    auth_password: str = ""
+    auth_session_hours: int = 12
+    auth_max_attempts: int = 5
+    """Erros seguidos do mesmo IP antes do bloqueio."""
+    auth_lockout_minutes: int = 15
+    auth_cookie_name: str = "flyhub_session"
+    # `Secure` no cookie de sessão. `auto` é o certo em quase todo lugar: segue
+    # o esquema da requisição, e portanto sai marcado em produção (HTTPS) e não
+    # sai em `http://localhost`, onde o navegador descartaria o cookie em
+    # silêncio e o login simplesmente não funcionaria.
+    #
+    # Os dois valores fixos existem para o caso em que o esquema chega errado:
+    # atrás de proxy reverso, o backend só enxerga `https` se o uvicorn subir
+    # com `--proxy-headers`. Sem isso, `auto` marcaria como inseguro o cookie de
+    # um site que é seguro — e `true` conserta enquanto o proxy não for
+    # arrumado. `false` só serve para depuração.
+    auth_cookie_secure: Literal["auto", "true", "false"] = "auto"
 
     # Segredo do processo. Deriva a chave que cifra credenciais do Roboflow em
     # repouso. Sem ele a aplicação sobe, mas recusa gravar credencial e diz o
@@ -190,6 +234,27 @@ class Settings(BaseSettings):
         criaria a possibilidade de apontarem para treinos diferentes.
         """
         return self.weights_path.parent / "metrics.json"
+
+    @property
+    def auth_configured(self) -> bool:
+        """Há usuário e senha para conferir? Sem os dois, ninguém entra."""
+        return bool(self.auth_user.strip() and self.auth_password)
+
+    def cookie_is_secure(self, scheme: str) -> bool:
+        """O cookie de sessão sai com `Secure` nesta requisição?
+
+        Sem HTTPS a senha e o cookie trafegam em texto puro, e toda a
+        autenticação vira decoração. `Secure` é o que impede o navegador de
+        mandar o cookie por HTTP depois de tê-lo recebido por HTTPS.
+        """
+        if self.auth_cookie_secure == "auto":
+            return scheme == "https"
+        return self.auth_cookie_secure == "true"
+
+    @property
+    def test_video_path(self) -> Path:
+        """Arquivo do modo de teste. Pode não existir — e isso é normal."""
+        return self.samples_dir / self.test_video_name
 
     @property
     def video_enabled(self) -> bool:

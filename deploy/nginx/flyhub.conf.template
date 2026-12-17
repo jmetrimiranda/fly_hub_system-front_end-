@@ -1,0 +1,171 @@
+# nginx do FlyHub System.
+#
+# `__DOMAIN__` e `__ROOT__` são substituídos pelo `deploy/install.sh`. Não edite
+# a cópia instalada em /etc/nginx: edite este arquivo e rode o instalador de
+# novo, senão a próxima atualização apaga a mudança em silêncio.
+#
+# ## As duas rotas que o padrão do nginx quebra
+#
+# O nginx bufferiza a resposta do upstream por padrão, e isso é bom para tudo
+# menos para duas coisas: um `multipart` que nunca termina (o MJPEG) e um
+# `text/event-stream` (o SSE). Nos dois, a resposta só chegaria ao navegador
+# quando o buffer enchesse ou a conexão fechasse — e ela não fecha. O sintoma é
+# cruel de diagnosticar: o vídeo trava e a telemetria some, com o backend
+# perfeitamente saudável do outro lado. Parece bug da aplicação.
+#
+# Por isso as duas têm bloco próprio, antes do `/api/` genérico:
+# `proxy_buffering off`, timeout longo e HTTP/1.1 com `Connection` vazio.
+#
+# ## Autenticação
+#
+# `X-Forwarded-Proto` não é enfeite. É por ele que o backend sabe que a
+# requisição chegou por HTTPS — e é isso que faz o cookie de sessão sair com
+# `Secure`. Sem ele (ou sem `--proxy-headers` no uvicorn), um site com TLS
+# marcaria o próprio cookie como inseguro. `X-Forwarded-For` sustenta o bloqueio
+# por tentativas: sem ele, o IP que o backend enxerga é o do nginx, e o mundo
+# inteiro compartilharia um contador de cinco erros.
+
+# ---------------------------------------------------------------------------
+# HTTP: só o desafio do certbot e o redirecionamento.
+# ---------------------------------------------------------------------------
+server {
+    listen 80;
+    listen [::]:80;
+    server_name __DOMAIN__;
+
+    # A renovação do certificado acontece por HTTP, e precisa desta rota. Ela
+    # vem ANTES do redirecionamento de propósito: mandar o Let's Encrypt para
+    # HTTPS faria a renovação depender do certificado que ela vai renovar.
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+        default_type "text/plain";
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+# ---------------------------------------------------------------------------
+# HTTPS: a aplicação.
+# ---------------------------------------------------------------------------
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
+    server_name __DOMAIN__;
+
+    ssl_certificate     /etc/letsencrypt/live/__DOMAIN__/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/__DOMAIN__/privkey.pem;
+    # Escritos pelo certbot na primeira emissão. O instalador confere que
+    # existem antes de trocar esta configuração pela versão com TLS.
+    include             /etc/letsencrypt/options-ssl-nginx.conf;
+    ssl_dhparam         /etc/letsencrypt/ssl-dhparams.pem;
+
+    # A aplicação é servida sempre por HTTPS, e o HSTS diz ao navegador para
+    # nem tentar HTTP na próxima vez. Sem `preload` e sem `includeSubDomains`:
+    # o domínio é de DDNS e compartilhado com outros serviços da casa.
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "same-origin" always;
+
+    root __ROOT__/frontend/dist;
+    index index.html;
+
+    # Compatível com o que a coleta salva. O maior corpo que a aplicação recebe
+    # hoje é um JSON de exclusão em lote, na casa dos kilobytes; a folga existe
+    # para não virar o limite errado no dia em que houver upload de verdade.
+    client_max_body_size 64m;
+
+    # -----------------------------------------------------------------------
+    # MJPEG: multipart que nunca termina.
+    # -----------------------------------------------------------------------
+    location = /api/v1/flight/stream {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        # O essencial: sem isto o navegador recebe o vídeo em blocos, ou nada.
+        proxy_buffering off;
+        proxy_cache off;
+        # Um voo dura o que durar. O padrão de 60 s cortaria a transmissão no
+        # meio, e o `<img>` mostraria "vídeo interrompido" sem nada ter caído.
+        proxy_read_timeout 24h;
+        proxy_send_timeout 24h;
+        # gzip sobre multipart acumula quadros para comprimir — o oposto do que
+        # esta rota precisa.
+        gzip off;
+    }
+
+    # -----------------------------------------------------------------------
+    # SSE: text/event-stream, com evento a cada 15 s no pior caso.
+    # -----------------------------------------------------------------------
+    location = /api/v1/flight/events {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        proxy_buffering off;
+        proxy_cache off;
+        # Mais folgado que o heartbeat de 15 s do backend, com margem larga: o
+        # canal fica em silêncio entre um evento e outro, e o nginx não pode
+        # interpretar silêncio como conexão morta.
+        proxy_read_timeout 1h;
+        proxy_send_timeout 1h;
+        chunked_transfer_encoding off;
+        gzip off;
+        # O backend já manda este cabeçalho; repeti-lo aqui deixa a intenção
+        # explícita para quem for ler só o nginx.
+        add_header X-Accel-Buffering no;
+    }
+
+    # -----------------------------------------------------------------------
+    # O resto da API.
+    # -----------------------------------------------------------------------
+    location /api/ {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 60s;
+    }
+
+    # `/docs`, `/redoc` e `/openapi.json` são do backend e ficam atrás do login,
+    # como o resto (ADR 007). Sem este bloco o nginx os procuraria no `dist/` e
+    # devolveria o `index.html` da aplicação.
+    location ~ ^/(docs|redoc|openapi\.json)$ {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host              $host;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # Os arquivos com hash no nome podem ser cacheados para sempre; o
+    # `index.html` nunca, senão uma versão nova não chega a quem já visitou.
+    location /assets/ {
+        # Um `Cache-Control` só. `expires` emitiria outro, e dois cabeçalhos
+        # iguais com valores diferentes é o tipo de coisa que funciona hoje e
+        # confunde alguém daqui a um ano.
+        add_header Cache-Control "public, immutable, max-age=31536000";
+    }
+
+    # SPA: qualquer caminho desconhecido devolve o index e o React Router
+    # resolve. Fica por último — os blocos acima têm precedência.
+    location / {
+        try_files $uri $uri/ /index.html;
+        add_header Cache-Control "no-cache";
+    }
+}

@@ -16,6 +16,7 @@ from app.services.inspection_service import InspectionService
 from app.services.model_service import ModelService
 from app.services.roboflow_credentials_service import RoboflowCredentialService
 from app.services.roboflow_service import RoboflowService
+from app.services.test_mode_service import TestModeService
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 
@@ -61,6 +62,10 @@ def get_dashboard_service(session: SessionDep) -> DashboardService:
     return DashboardService(session)
 
 
+def get_test_mode_service(session: SessionDep) -> TestModeService:
+    return TestModeService(session)
+
+
 FlightDep = Annotated[FlightService, Depends(get_flight_service)]
 CollectionDep = Annotated[CollectionService, Depends(get_collection_service)]
 DatasetDep = Annotated[DatasetService, Depends(get_dataset_service)]
@@ -70,3 +75,4 @@ CredentialDep = Annotated[RoboflowCredentialService, Depends(get_roboflow_creden
 InspectionDep = Annotated[InspectionService, Depends(get_inspection_service)]
 ModelDep = Annotated[ModelService, Depends(get_model_service)]
 DashboardDep = Annotated[DashboardService, Depends(get_dashboard_service)]
+TestModeDep = Annotated[TestModeService, Depends(get_test_mode_service)]

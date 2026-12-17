@@ -45,6 +45,33 @@ export function useCollectionPreflight() {
   });
 }
 
+/**
+ * O vídeo de teste. O estado só muda por clique — nada o desliga durante a
+ * execução —, mas a **disponibilidade** muda sozinha quando alguém copia o
+ * arquivo para `backend/data/samples/`, e isso não gera evento nenhum. É o que
+ * a rede de segurança de 30 s cobre; o clique de outra aba chega pelo SSE.
+ */
+export function useTestMode() {
+  return useQuery({
+    queryKey: keys.flight.testMode(),
+    queryFn: flightService.getTestMode,
+    refetchInterval: 30_000,
+  });
+}
+
+export function useTestModeControls() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (enabled: boolean) => flightService.setTestMode(enabled),
+    // A tabela CONEXÃO passa a medir o arquivo, e a guarda da coleta passa a
+    // bloquear: os três mudam juntos.
+    onSuccess: () =>
+      [keys.flight.testMode(), keys.flight.status(), keys.flight.preflight()].forEach(
+        (queryKey) => queryClient.invalidateQueries({ queryKey }),
+      ),
+  });
+}
+
 export function usePipeline() {
   return useQuery({ queryKey: keys.flight.pipeline(), queryFn: flightService.getPipeline });
 }

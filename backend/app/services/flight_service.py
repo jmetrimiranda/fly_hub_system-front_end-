@@ -106,14 +106,22 @@ class FlightService:
         com ninguém assistindo. FPS, latência e quadros perdidos só existem
         enquanto o leitor está consumindo o RTSP, o que acontece quando alguém
         abre o vídeo na tela Voo ou uma coleta está gravando.
+
+        **No modo de teste o broker não descreve o que está na tela.** O que ele
+        reporta é sobre o path do drone — outro vídeo, ou nenhum. Manter aquelas
+        três colunas ali faria a tabela afirmar a resolução e a taxa de um stream
+        que não é o exibido, que é exatamente a confusão que o modo inteiro
+        existe para impedir. Fora do broker, tudo o mais já é medido no leitor e
+        continua valendo: o que muda de origem são os quadros, não a medição.
         """
         snapshot = await VideoService.snapshot()
         video = snapshot.stats
         change = video.resolution_change
+        from_broker = not VideoService.test_mode()
 
         return ConnectionMetrics(
-            resolution=stream.resolution or video.resolution,
-            bitrate_mbps=stream.bitrate_mbps,
+            resolution=(stream.resolution if from_broker else None) or video.resolution,
+            bitrate_mbps=stream.bitrate_mbps if from_broker else None,
             capture_fps=video.capture_fps,
             inference_fps=video.inference_fps,
             latency_ms=video.latency_ms,
@@ -122,7 +130,7 @@ class FlightService:
             # leitor no ar vale o relógio do broker, que conta desde que o
             # publicador chegou.
             stream_uptime_seconds=video.uptime_seconds or stream.ready_seconds or 0,
-            codec=stream.codec,
+            codec=stream.codec if from_broker else None,
             model_loaded=snapshot.model_loaded,
             model_enabled=snapshot.model_enabled,
             model_version=snapshot.model_version,

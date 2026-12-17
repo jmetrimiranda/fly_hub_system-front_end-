@@ -11,6 +11,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.middleware import SessionGuard
 from app.api.v1.router import api_router
 from app.core.config import settings
 from app.core.errors import register_exception_handlers
@@ -20,6 +21,7 @@ from app.integrations.flight_source import get_flight_source
 from app.services import model_service
 from app.services.collection_runtime import recorder
 from app.services.model_service import ModelService
+from app.services.test_mode_service import TestModeService
 from app.services.video_service import VideoService
 
 configure_logging()
@@ -66,6 +68,17 @@ async def lifespan(_: FastAPI):
         except Exception as exc:  # pragma: no cover — banco fora do ar no start
             log.warning("model_toggle_nao_restaurado", error=f"{type(exc).__name__}: {exc}")
 
+    # O modo de teste do vídeo também é escolha do operador — mas com uma
+    # guarda a mais que o toggle do modelo: subir com o stream real no ar tira a
+    # aplicação do modo de teste. Modo ligado mais drone publicando, no start, é
+    # resíduo de uma sessão anterior; ninguém decidiu isso agora. E é a única
+    # verificação que existe — durante a execução nada interfere, de propósito.
+    async with SessionLocal() as session:
+        try:
+            await TestModeService(session).restore()
+        except Exception as exc:  # pragma: no cover — banco fora do ar no start
+            log.warning("test_mode_nao_restaurado", error=f"{type(exc).__name__}: {exc}")
+
     # Vigia dos pesos: é ele que faz "copie o best.pt e o badge muda em
     # segundos" ser verdade com o vídeo fechado. Ver `services/model_service.py`.
     watcher = asyncio.create_task(model_service.watch(), name="model-watch")
@@ -104,13 +117,32 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.cors_origins,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# A ORDEM IMPORTA, e ao contrário do que parece: no Starlette o último
+# `add_middleware` fica por FORA. O guarda entra primeiro para ficar por dentro
+# do CORS — invertido, ele responderia 401 ao preflight `OPTIONS` antes de o
+# CORS existir, e o navegador nem chegaria a mandar o login. Ver
+# `api/middleware.py`.
+app.add_middleware(SessionGuard)
+
+# CORS é peça de **desenvolvimento**. Em produção o nginx serve a página e a API
+# na mesma origem (`https://dominio/` e `https://dominio/api/`), e requisição de
+# mesma origem não passa por CORS nenhum — o middleware ali seria um cabeçalho
+# a mais em toda resposta, para autorizar o que já é permitido.
+#
+# Por isso ele é **condicional**: `CORS_ORIGINS=` vazio no `.env` de produção o
+# desliga. Em desenvolvimento a página está no Vite (5173) e a API no uvicorn
+# (8000) — origens diferentes —, e sem ele o navegador nem manda o cookie de
+# sessão. `allow_credentials` exige origem explícita, nunca `*`.
+if settings.cors_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+else:
+    log.info("cors_desligado", motivo="CORS_ORIGINS vazio — página e API na mesma origem")
 
 register_exception_handlers(app)
 app.include_router(api_router, prefix=settings.api_prefix)

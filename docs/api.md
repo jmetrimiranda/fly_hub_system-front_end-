@@ -1,6 +1,13 @@
 # Referência da API
 
-Base: `/api/v1`. O OpenAPI vivo fica em <http://localhost:8000/docs>.
+Base: `/api/v1`. O OpenAPI vivo fica em <http://localhost:8000/docs> — **depois
+do login**, como todo o resto.
+
+!!! warning "Tudo aqui exige sessão"
+    Fora de `/auth/login`, `/auth/logout`, `/auth/me` e `/health`, qualquer
+    requisição sem cookie de sessão válido responde `401 AUTH_REQUIRED`. Inclui
+    o SSE, o MJPEG, `/docs` e o próprio `openapi.json`. Ver
+    [Autenticação](#autenticacao) e o [ADR 007](decisions/007-autenticacao-senha-unica.md).
 
 ## Formato de erro
 
@@ -23,6 +30,10 @@ técnico fica no log estruturado do backend.
 
 | Código | HTTP | Quando |
 | --- | --- | --- |
+| `AUTH_REQUIRED` | 401 | Rota protegida sem sessão, ou sessão vencida |
+| `INVALID_CREDENTIALS` | 401 | Login recusado — **nunca** diz qual dos dois errou |
+| `TOO_MANY_ATTEMPTS` | 429 | Cinco erros do mesmo IP; `details.retry_after_seconds` |
+| `AUTH_NOT_CONFIGURED` | 503 | `AUTH_USER`/`AUTH_PASSWORD` ausentes no `.env` |
 | `NOT_FOUND` | 404 | Recurso inexistente |
 | `CONFLICT` | 409 | Ação incompatível com o estado atual |
 | `COLLECTION_STATE` | 409 | Pausar sem coleta ativa, salvar duas vezes |
@@ -30,6 +41,63 @@ técnico fica no log estruturado do backend.
 | `ROBOFLOW_NOT_CONFIGURED` | 400 | Falta `ROBOFLOW_API_KEY` |
 | `ROBOFLOW_ERROR` | 502 | A API do Roboflow recusou |
 | `TIMEOUT` / `NETWORK_ERROR` | — | Gerados no cliente, não pelo servidor |
+
+---
+
+## Autenticação
+
+Uma senha única para a aplicação inteira. Não há usuários, papéis nem perfis, e
+a consequência — **não há como saber quem fez o quê** — está registrada no
+[ADR 007](decisions/007-autenticacao-senha-unica.md). Para trocar a senha, ver
+[Como rodar](rodar/index.md#login).
+
+| Método | URL | Objetivo | Erro típico |
+| --- | --- | --- | --- |
+| `POST` | `/auth/login` | `{username, password}` → cookie de sessão | `401`, `429`, `503` |
+| `POST` | `/auth/logout` | Apaga o cookie | — |
+| `GET` | `/auth/me` | A sessão atual | — |
+
+```json
+{ "authenticated": true, "username": "porto", "expires_at": "2026-09-02T07:12:44Z" }
+```
+
+Três coisas que não são acidente:
+
+- **O token não aparece na resposta.** Ele viaja só no cookie `httpOnly`.
+  Devolvê-lo no corpo daria ao JavaScript da página exatamente o que o
+  `httpOnly` existe para negar — e o primeiro XSS levaria a sessão junto. É
+  também por isso que não há nada em `localStorage` neste projeto.
+- **`/auth/me` responde `200` mesmo sem sessão**, com `authenticated: false`. É
+  a pergunta que a interface faz na montagem para decidir entre a aplicação e o
+  login; um `401` aqui dispararia o tratamento global de sessão perdida que ela
+  está justamente tentando evitar.
+- **O erro de login nunca distingue usuário de senha.** "Usuário não existe"
+  entrega metade do par a quem está tentando, e com senha única a outra metade
+  é tudo.
+
+O cookie é `httpOnly`, `SameSite=Lax`, e `Secure` quando a requisição chega por
+HTTPS. Atrás de proxy reverso isso exige subir o uvicorn com `--proxy-headers`
+— sem ele o backend vê `http` mesmo com o TLS terminado na frente, e marcaria
+como inseguro o cookie de um site que é seguro.
+
+### O SSE e o MJPEG
+
+São conexões longas e passam pela mesma porta: a sessão é conferida **na
+abertura**, como em qualquer rota. Quem abriu o stream autenticado segue
+recebendo até fechar.
+
+No navegador isso custa duas linhas, porque em desenvolvimento a página (Vite,
+5173) e a API (uvicorn, 8000) estão em origens diferentes:
+
+```ts
+axios.create({ withCredentials: true });          // services/api/client.ts
+new EventSource(eventsUrl(), { withCredentials: true });  // hooks/useServerEvents.ts
+```
+
+O `<img>` do MJPEG não precisa de nada: `localhost:5173` e `localhost:8000` são
+o **mesmo site** para efeito de `SameSite`, e o cookie acompanha. Abrir a
+aplicação por `127.0.0.1` enquanto a API responde em `localhost` (ou o
+contrário) quebra isso — são sites diferentes. Use um dos dois nos dois lugares.
 
 ---
 
@@ -143,6 +211,7 @@ Canal `text/event-stream`. Eventos publicados:
 | `collection.started` / `paused` / `resumed` | Controle de coleta | `flight.collection` |
 | `collection.saved` | Coleta salva e particionada | `flight.collection`, `datasets.*` |
 | `pipeline.status` | Pipeline iniciado ou parado | `flight.pipeline` |
+| `flight.test_mode` | Vídeo de teste ligado ou desligado | `flight.test-mode`, `flight.status`, `flight.preflight` |
 | `roboflow.progress` / `finished` | Envio ao Roboflow | `datasets.*` |
 | `flight.telemetry` | Nova amostra de posição (1 Hz) | **nada — carrega o dado** |
 | `ping` | A cada 15 s | nada (mantém a conexão viva) |
@@ -157,6 +226,30 @@ source.addEventListener("collection.saved", () => {
   queryClient.invalidateQueries({ queryKey: keys.datasets.all });
 });
 ```
+
+### Modo de teste
+
+| Método | URL | Objetivo | Erro típico |
+| --- | --- | --- | --- |
+| `GET` | `/flight/test-mode` | Estado atual e disponibilidade do arquivo | — |
+| `POST` | `/flight/test-mode` | `{ "enabled": true }` — alterna a origem | `409` — `TEST_MODE_UNAVAILABLE` |
+
+```json
+{
+  "enabled": false,
+  "available": true,
+  "video_path": "/app/data/samples/voo-exemplo.mp4",
+  "video_name": "voo-exemplo.mp4",
+  "message": "Exibe voo-exemplo.mp4 em laço no lugar do stream, para demonstrar sem drone."
+}
+```
+
+`available` e `enabled` são independentes: sem arquivo em disco o modo é
+indisponível, o `POST` responde `409` e a resposta traz o caminho onde o vídeo
+deve ser colocado. O estado persiste em `app_settings` e **nada o desfaz durante
+a execução**: ligado vale até alguém desligar, com ou sem stream real no ar. O
+que limpa o esquecimento entre sessões é a verificação do start. Ver
+[Voo e coleta](flight.md#modo-de-teste-video-local-no-lugar-do-stream).
 
 ### Coleta
 
@@ -173,6 +266,10 @@ source.addEventListener("collection.saved", () => {
 O `start` leva corpo, e a guarda é revalidada no servidor: o erro
 `COLLECTION_PREFLIGHT` traz em `details.failed` cada condição que impediu, com a
 instrução do que fazer. Ver [Datasets](datasets.md#a-guarda).
+
+Uma das condições é `test_mode`: com o vídeo de teste no ar a coleta é
+**recusada**. Um dataset gerado do arquivo de exemplo entraria no banco
+indistinguível de uma coleta real e acabaria em treinamento.
 
 ```ts
 const controls = useCollectionControls();

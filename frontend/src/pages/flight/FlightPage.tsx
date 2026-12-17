@@ -13,6 +13,8 @@ import {
   useFlightStatus,
   usePipeline,
   usePipelineControls,
+  useTestMode,
+  useTestModeControls,
 } from "@/hooks/useFlight";
 import { formatDateTime, formatDuration, formatNumber } from "@/lib/format";
 
@@ -21,6 +23,8 @@ export function FlightPage() {
   const pipeline = usePipeline();
   const pipelineControls = usePipelineControls();
   const endpointUpdate = useEndpointUpdate();
+  const testMode = useTestMode();
+  const testModeToggle = useTestModeControls();
 
   const [endpoint, setEndpoint] = useState("");
   useEffect(() => {
@@ -33,31 +37,47 @@ export function FlightPage() {
   const indicators = status.data!.indicators;
   const metrics = status.data!.metrics;
   const running = pipeline.data?.status === "running";
+  const testing = testMode.data?.enabled ?? false;
 
   return (
     <>
-      <Grid templateColumns={{ base: "1fr", sm: "1fr 1fr", xl: "repeat(4, 1fr)" }} gap={4} mb={6}>
-        <StatCard
-          label="Disponibilidade"
-          value={indicators.availability_label}
-          status={indicators.availability ? "live" : "down"}
-        />
-        <StatCard
-          label="MediaMTX"
-          value={indicators.mediamtx_label}
-          status={indicators.mediamtx_up ? "live" : "down"}
-        />
-        <StatCard
-          label="Túnel"
-          value={indicators.tunnel_label}
-          status={indicators.tunnel_up ? "live" : "idle"}
-        />
-        <StatCard
-          label="Stream"
-          value={indicators.stream_label}
-          status={indicators.stream_up ? "live" : "idle"}
-        />
-      </Grid>
+      {/* Os quatro indicadores medem o stream REAL, sempre — inclusive com o
+          vídeo de teste em exibição. Esmaecidos e anotados porque a alternativa
+          seria pior nos dois sentidos: escondê-los tiraria justamente a
+          informação de que o drone ainda não chegou, e deixá-los normais faria
+          "Sem sinal" ao lado de um vídeo passando parecer defeito da tela. */}
+      <Box mb={testing ? 3 : 6} opacity={testing ? 0.45 : 1} transition="opacity 160ms ease">
+        <Grid templateColumns={{ base: "1fr", sm: "1fr 1fr", xl: "repeat(4, 1fr)" }} gap={4}>
+          <StatCard
+            label="Disponibilidade"
+            value={indicators.availability_label}
+            status={indicators.availability ? "live" : "down"}
+          />
+          <StatCard
+            label="MediaMTX"
+            value={indicators.mediamtx_label}
+            status={indicators.mediamtx_up ? "live" : "down"}
+          />
+          <StatCard
+            label="Túnel"
+            value={indicators.tunnel_label}
+            status={indicators.tunnel_up ? "live" : "idle"}
+          />
+          <StatCard
+            label="Stream"
+            value={indicators.stream_label}
+            status={indicators.stream_up ? "live" : "idle"}
+          />
+        </Grid>
+      </Box>
+      {/* A nota fica FORA do esmaecimento: ela é a explicação do esmaecimento, e
+          esmaecê-la junto tornaria ilegível justamente o que resolve a dúvida. */}
+      {testing && (
+        <Text fontSize="xs" color="fg.muted" mb={6}>
+          Estes indicadores refletem o <b>stream real</b>, não o vídeo em exibição — inclusive com
+          o drone transmitindo normalmente. O modo de teste permanece até você desligá-lo.
+        </Text>
+      )}
 
       <Grid templateColumns={{ base: "1fr", xl: "minmax(0, 2fr) minmax(320px, 1fr)" }} gap={6}>
         {/* Vídeo com o resultado do modelo aplicado — fluxo separado do Dataset */}
@@ -86,7 +106,13 @@ export function FlightPage() {
               </Text>
             </Flex>
           )}
-          <InferenceStream connected={status.data!.connected} metrics={metrics} />
+          <InferenceStream
+            connected={status.data!.connected}
+            metrics={metrics}
+            testMode={testMode.data}
+            toggling={testModeToggle.isPending}
+            onToggleTestMode={(enabled) => testModeToggle.mutate(enabled)}
+          />
         </GridItem>
 
         {/* Trilho de controles */}

@@ -1,7 +1,8 @@
-import { Box, Flex, Text } from "@chakra-ui/react";
+import { Box, Button, Flex, Text } from "@chakra-ui/react";
 import { NavLink } from "react-router-dom";
-import { Boxes, LayoutDashboard, Plane, ScanSearch } from "lucide-react";
+import { Boxes, LayoutDashboard, LogOut, Plane, ScanSearch } from "lucide-react";
 import { useUiStore } from "@/stores/uiStore";
+import { useLogout, useSession } from "@/hooks/useAuth";
 import { StatusDot } from "@/components/ui/StatusDot";
 
 const SECTIONS = [
@@ -24,6 +25,8 @@ const SECTIONS = [
 
 export function Sidebar() {
   const eventsConnected = useUiStore((state) => state.eventsConnected);
+  const session = useSession();
+  const logout = useLogout();
 
   return (
     <Box
@@ -102,22 +105,42 @@ export function Sidebar() {
         </Box>
       ))}
 
-      <Flex
-        align="center"
-        gap={2}
-        px={3}
-        py={2}
-        mt="auto"
-        position="absolute"
-        bottom={6}
-        left={5}
-        right={5}
-      >
-        <StatusDot tone={eventsConnected ? "live" : "down"} size="8px" />
-        <Text textStyle="readout" fontSize="11px" color="fg.faint">
-          {eventsConnected ? "telemetria ativa" : "telemetria offline"}
-        </Text>
-      </Flex>
+      {/* Rodapé: sair da sessão e o estado do canal de eventos. Discreto de
+          propósito — sair é uma ação rara, e um botão vistoso ao lado da
+          navegação convida ao clique errado no meio de uma coleta. */}
+      <Box position="absolute" bottom={6} left={5} right={5}>
+        <Button
+          variant="ghost"
+          size="sm"
+          width="100%"
+          justifyContent="flex-start"
+          gap={3}
+          px={3}
+          mb={1}
+          color="fg.muted"
+          fontWeight="500"
+          _hover={{ color: "fg.default", bg: "bg.surface" }}
+          loading={logout.isPending}
+          onClick={() => logout.mutate()}
+        >
+          <Box color="fg.faint" display="flex">
+            <LogOut size={18} />
+          </Box>
+          Sair
+          {session.data?.username && (
+            <Text textStyle="readout" fontSize="11px" color="fg.faint" ml="auto" truncate>
+              {session.data.username}
+            </Text>
+          )}
+        </Button>
+
+        <Flex align="center" gap={2} px={3} py={2}>
+          <StatusDot tone={eventsConnected ? "live" : "down"} size="8px" />
+          <Text textStyle="readout" fontSize="11px" color="fg.faint">
+            {eventsConnected ? "telemetria ativa" : "telemetria offline"}
+          </Text>
+        </Flex>
+      </Box>
     </Box>
   );
 }

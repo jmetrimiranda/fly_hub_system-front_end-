@@ -1,8 +1,13 @@
-"""Leitor de quadros e detector — sem rede e sem pesos.
+"""Fontes de quadros e detector — sem rede, sem arquivo e sem pesos.
 
-Os três comportamentos testados aqui são os que o M4TD mediu e que a migração
-não pode perder: latência que não acumula, aplicação que sobe sem modelo, e
-backoff que não vira martelo em cima do RTSP.
+Os três comportamentos herdados do M4TD e que a migração não pode perder:
+latência que não acumula, aplicação que sobe sem modelo, e backoff que não vira
+martelo em cima do RTSP.
+
+A partir do modo de teste há uma segunda fonte, atrás da mesma interface. O que
+se testa dela é o que a diferencia do RTSP: o laço no fim do arquivo, o ritmo
+tirado do próprio vídeo, e a ausência de arquivo virando espera com o caminho
+na mensagem — nunca exceção.
 """
 
 import asyncio
@@ -13,6 +18,7 @@ import numpy as np
 import pytest
 
 from app.integrations.vision.detector import Detector
+from app.integrations.vision.file_reader import FileReader
 from app.integrations.vision.metrics import RateMeter
 from app.integrations.vision.reader import (
     RECONNECT_MAX_S,
@@ -325,14 +331,181 @@ async def test_mjpeg_emite_quadro_sintetico_quando_nao_ha_sinal():
     """
     from app.integrations.vision.stream import VideoStream
 
-    stream = VideoStream()
+    # Leitor que nunca conecta, em vez do padrão: com o padrão o teste dependia
+    # do MEDIAMTX_API_URL da máquina, abria um FFmpeg de verdade contra um RTSP
+    # inexistente e deixava a thread pendurada — o `join` do `stop()` desistia
+    # e o processo terminava com um `terminate called` do OpenCV.
+    stream = VideoStream(reader=RtspReader(path_ready=lambda: False))
     frames = stream.mjpeg()
     try:
         part = await asyncio.wait_for(anext(frames), timeout=10)
     finally:
         await frames.aclose()
+        stream.stop()
 
     assert part.startswith(b"--frame")
     assert b"Content-Type: image/jpeg" in part
     # O consumidor sai do registro ao fechar: o RTSP não fica aberto à toa.
     assert stream.consumers.total() == 0
+
+
+# --- fonte de arquivo (modo de teste) ----------------------------------------
+
+
+def test_o_leitor_de_arquivo_recomeca_no_fim_sem_desconectar(tmp_path):
+    """A volta do laço não é queda de sinal, e a tela não pode piscar por ela."""
+    video = tmp_path / "voo-exemplo.mp4"
+    video.write_bytes(b"o open e injetado; o conteudo nao e lido")
+
+    aberturas: list[str] = []
+    reader = None
+
+    def open_capture(path: str):
+        aberturas.append(path)
+        return FakeCapture(frames=[frame(), frame()])
+
+    def waiter(_seconds: float) -> bool:
+        if reader.loops >= 2:  # duas passagens completas bastam
+            reader.stop()
+        return False
+
+    reader = FileReader(
+        path=lambda: video,
+        open_capture=open_capture,
+        fps=lambda _capture: 1000.0,
+        waiter=waiter,
+    )
+    reader.consumers.add("mjpeg")
+    reader.run()
+
+    # Duas voltas de dois quadros, mais o primeiro da terceira abertura — que é
+    # onde o `waiter` percebe que já houve duas e encerra.
+    assert len(aberturas) == 3
+    assert reader.loops == 2
+    snapshot = reader.snapshot()
+    assert snapshot.frames == 5
+    assert snapshot.connected is True
+    assert snapshot.error is None
+
+
+def test_o_leitor_de_arquivo_respeita_o_fps_do_video(tmp_path):
+    """Sem a espera entre quadros, um vídeo de trinta segundos passaria em dois:
+    o `read()` de um arquivo local não espera nada, ao contrário do socket."""
+    video = tmp_path / "voo-exemplo.mp4"
+    video.write_bytes(b"x")
+
+    esperas: list[float] = []
+    reader = None
+
+    def waiter(seconds: float) -> bool:
+        # Espera de verdade: o relógio do leitor é acumulado a partir da
+        # abertura, e um `waiter` que devolve na hora faria a espera pedida
+        # crescer a cada quadro — medindo a fraude, não o comportamento.
+        esperas.append(seconds)
+        time.sleep(max(seconds, 0))
+        if len(esperas) >= 3:
+            reader.stop()
+        return False
+
+    reader = FileReader(
+        path=lambda: video,
+        open_capture=lambda _path: FakeCapture(frames=[frame() for _ in range(5)]),
+        fps=lambda _capture: 10.0,
+        waiter=waiter,
+    )
+    reader.consumers.add("mjpeg")
+    reader.run()
+
+    assert len(esperas) == 3
+    assert all(0 < espera <= 0.1 for espera in esperas)
+
+
+def test_sem_arquivo_o_leitor_diz_o_caminho_em_vez_de_levantar(tmp_path):
+    ausente = tmp_path / "voo-exemplo.mp4"
+    aberturas: list[str] = []
+    reader = None
+
+    def waiter(_seconds: float) -> bool:
+        reader.stop()
+        return False
+
+    reader = FileReader(
+        path=lambda: ausente,
+        open_capture=lambda path: aberturas.append(path),
+        waiter=waiter,
+    )
+    reader.consumers.add("mjpeg")
+    reader.run()
+
+    snapshot = reader.snapshot()
+    assert aberturas == []
+    assert snapshot.connected is False
+    assert str(ausente) in snapshot.error
+
+
+def test_sem_consumidor_o_arquivo_nao_e_aberto(tmp_path):
+    """Mesma regra do RTSP: ninguém olhando, nada aberto."""
+    video = tmp_path / "voo-exemplo.mp4"
+    video.write_bytes(b"x")
+    aberturas: list[str] = []
+    reader = None
+
+    def waiter(_seconds: float) -> bool:
+        reader.stop()
+        return False
+
+    reader = FileReader(
+        path=lambda: video,
+        open_capture=lambda path: aberturas.append(path),
+        waiter=waiter,
+    )
+    reader.run()  # ninguém registrado
+
+    assert aberturas == []
+
+
+# --- troca de fonte ----------------------------------------------------------
+
+
+def test_o_modo_de_teste_troca_a_fonte_e_o_registro_de_consumidores_e_o_mesmo(
+    tmp_path, monkeypatch
+):
+    """Quem estava assistindo continua contando depois da troca.
+
+    Um registro por fonte faria o leitor recém-ativado se achar ocioso e não
+    abrir nada — o vídeo simplesmente não apareceria.
+    """
+    from app.core.config import settings
+    from app.integrations.vision.reader import RtspReader
+    from app.integrations.vision.stream import VideoStream
+
+    monkeypatch.setattr(settings, "flight_source", "fake")
+    monkeypatch.setattr(settings, "samples_dir", tmp_path)
+    (tmp_path / settings.test_video_name).write_bytes(b"x")
+
+    live = RtspReader(url=lambda: "rtsp://exemplo/live", path_ready=lambda: False)
+    stream = VideoStream(
+        reader=live,
+        file_reader=FileReader(
+            consumers=live.consumers,
+            path=lambda: settings.test_video_path,
+            open_capture=lambda _path: FakeCapture(frames=[frame()]),
+        ),
+    )
+
+    try:
+        # Fonte simulada: os números da tabela CONEXÃO são os do `fake_stats`.
+        assert stream.test_mode is False
+        assert stream.stats().source == "simulado"
+
+        token = stream.consumers.add("mjpeg")
+        assert stream.set_test_mode(True) is True
+        assert stream.consumers.total() == 1
+        # No modo de teste os números passam a ser medidos, não simulados.
+        assert stream.stats().source != "simulado"
+
+        stream.consumers.discard(token)
+        assert stream.set_test_mode(False) is False
+        assert stream.stats().source == "simulado"
+    finally:
+        stream.stop()

@@ -24,6 +24,9 @@ TRUE_VALUES = {"1", "true", "yes", "on"}
 #: Inferência ligada. Ver `services/model_service.py`.
 MODEL_INFERENCE_ENABLED = "model.inference_enabled"
 
+#: Vídeo de teste no lugar do stream. Ver `services/test_mode_service.py`.
+FLIGHT_TEST_MODE_ENABLED = "flight.test_mode_enabled"
+
 
 class AppSettingsService:
     def __init__(self, session: AsyncSession) -> None:

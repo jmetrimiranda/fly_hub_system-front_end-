@@ -1,0 +1,56 @@
+# MediaMTX em produção.
+#
+# Derivado do `config/mediamtx.yml` do M4TD, com três diferenças, e as três são
+# sobre não deixar porta aberta à toa numa máquina que fica na internet:
+#
+#   * HLS desligado. A tela Voo consome MJPEG servido pelo backend, não HLS —
+#     a porta 8888 do protótipo nunca foi usada por esta plataforma.
+#   * WebRTC e SRT desligados, pelo mesmo motivo (já vinham assim).
+#   * RTSP e API continuam em `:8554` e `:9997` **dentro do container**, mas a
+#     unidade systemd publica os dois apenas em `127.0.0.1` do host. Quem
+#     alcança é o backend, que roda na mesma máquina; de fora não há rota.
+#
+# O que continua aberto é a 1935 — e tem que continuar: é onde o drone publica,
+# pelo encaminhamento do roteador. Ver a nota sobre isso em
+# `docs/rodar/producao.md`.
+
+logLevel: info
+
+rtmp: yes
+rtmpAddress: :1935
+
+rtsp: yes
+rtspAddress: :8554
+# TCP evita a perda de pacotes do UDP, e é o que o leitor de quadros espera —
+# `OPENCV_FFMPEG_CAPTURE_OPTIONS` no `integrations/vision/reader.py` também
+# força `rtsp_transport=tcp`.
+rtspTransports: [tcp]
+
+api: yes
+apiAddress: :9997
+
+hls: no
+webrtc: no
+srt: no
+
+# Sem credencial, como no protótipo: a URL que o operador cola no FlightHub não
+# leva usuário nem senha, e mudar isso mudaria o fluxo de campo. Quem limita o
+# alcance é a rede — só a 1935 é encaminhada pelo roteador, e RTSP e API ficam
+# no loopback do host.
+#
+# Limitação conhecida e assumida: quem souber o domínio pode publicar na 1935.
+# O sintoma seria o operador ver um vídeo que não é o do drone dele. A correção,
+# se um dia importar, é um usuário com senha aqui e a URL do FlightHub passando
+# a ser `rtmp://usuario:senha@dominio/live/m4td`.
+authInternalUsers:
+  - user: any
+    ips: []
+    permissions:
+      - action: publish
+      - action: read
+      - action: playback
+      - action: api
+      - action: metrics
+
+paths:
+  all_others:

@@ -55,6 +55,7 @@ nav:
   - Início: index.md
   - Executar:
       - Como rodar: rodar/index.md
+      - Em produção: rodar/producao.md
       - Fluxo de branches: rodar/branches.md
   - Modelo:
       - Onde colocar o peso: modelo/index.md
@@ -68,6 +69,8 @@ nav:
           - 003 — Banco de dados: decisions/003-banco-de-dados.md
           - 004 — Split temporal: decisions/004-split-temporal.md
           - 005 — Design system: decisions/005-design-system.md
+          - 006 — Telemetria no evento: decisions/006-telemetria-no-evento.md
+          - 007 — Autenticação: decisions/007-autenticacao-senha-unica.md
   - Frontend:
       - Estrutura: frontend.md
       - Modelo 3D: drone-3d.md

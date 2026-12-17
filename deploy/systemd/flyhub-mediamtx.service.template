@@ -1,0 +1,50 @@
+[Unit]
+Description=FlyHub System — MediaMTX (broker RTMP/RTSP)
+Documentation=https://flyhub-docs.pages.dev/rodar/producao/
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=exec
+User=__USER__
+Group=__USER__
+
+# O `docker run` fica em primeiro plano e o systemd acompanha o processo do
+# cliente. `--rm` para não acumular container parado a cada reinício.
+#
+# As três publicações de porta são a política de exposição desta máquina, e cada
+# uma foi escolhida:
+#
+#   1935            — pública. É onde o drone publica, pelo encaminhamento do
+#                     roteador. Tem que sair para a internet.
+#   127.0.0.1:8554  — RTSP. Quem consome é o leitor de quadros do backend, na
+#                     mesma máquina. De fora não há rota.
+#   127.0.0.1:9997  — API de status. Idem.
+#
+# O `-p 127.0.0.1:...` é o que faz a restrição valer: o `mediamtx.yml` escuta
+# em `:8554` e `:9997` **dentro** do container, e é o Docker que decide em qual
+# interface do host isso aparece. Tentar restringir por IP no arquivo do
+# MediaMTX não funcionaria — a origem que ele enxerga é o gateway da bridge do
+# Docker, nunca 127.0.0.1.
+#
+# A porta 8888 (HLS) do protótipo não é publicada: esta plataforma consome MJPEG
+# servido pelo backend, e uma porta aberta sem uso é só superfície.
+ExecStartPre=-/usr/bin/docker rm -f flyhub-mediamtx
+ExecStart=/usr/bin/docker run --rm --name flyhub-mediamtx \
+    -v __ROOT__/deploy/mediamtx.yml:/mediamtx.yml:ro \
+    -p 1935:1935 \
+    -p 127.0.0.1:8554:8554 \
+    -p 127.0.0.1:9997:9997 \
+    bluenviron/mediamtx:latest
+ExecStop=/usr/bin/docker stop flyhub-mediamtx
+
+# O nome é fixo e só desta unidade — daí `rm -f` por nome ser seguro aqui, ao
+# contrário da regra geral do projeto, que existe para proteger containers de
+# outros projetos na mesma máquina.
+
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

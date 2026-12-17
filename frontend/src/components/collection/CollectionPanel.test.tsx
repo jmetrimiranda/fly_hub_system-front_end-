@@ -31,6 +31,14 @@ const preflight = (overrides: Partial<CollectionPreflight> = {}): CollectionPref
     { key: "mediamtx", label: "MediaMTX", ok: true, blocking: true, detail: "no ar", fix: null },
     { key: "tunnel", label: "Túnel", ok: true, blocking: false, detail: "dispensado", fix: null },
     { key: "disk", label: "Disco", ok: true, blocking: true, detail: "31% usado", fix: null },
+    {
+      key: "test_mode",
+      label: "Modo de teste",
+      ok: true,
+      blocking: true,
+      detail: "desligado",
+      fix: null,
+    },
   ],
   failed: [],
   next_version: "v0.3",
@@ -60,6 +68,25 @@ const streamDown = () => {
   return preflight({
     ok: false,
     checks: [failing, ...base.checks.slice(1)],
+    failed: [failing],
+  });
+};
+
+const testModeOn = () => {
+  const failing = {
+    key: "test_mode",
+    label: "Modo de teste",
+    ok: false,
+    blocking: true,
+    detail: "exibindo voo-exemplo.mp4",
+    fix:
+      "Desligue o Vídeo de teste no card de vídeo. O que está na tela é um arquivo " +
+      "gravado, e o dataset sairia dele.",
+  };
+  const base = preflight();
+  return preflight({
+    ok: false,
+    checks: [...base.checks.slice(0, -1), failing],
     failed: [failing],
   });
 };
@@ -205,5 +232,19 @@ describe("CollectionPanel", () => {
     expect(await screen.findByText("PAUSADO")).toBeInTheDocument();
     expect(screen.getByText("limite de 500 quadros atingido")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Continuar/ })).toBeInTheDocument();
+  });
+
+  it("com o vídeo de teste no ar, a coleta é bloqueada com o motivo", async () => {
+    // Um dataset gerado do vídeo de exemplo entraria no banco indistinguível de
+    // uma coleta real e acabaria em treinamento.
+    getCollectionPreflight.mockResolvedValue(testModeOn());
+    renderPanel();
+
+    await screen.findByText(/Indicadores em vermelho/);
+    fireEvent.click(screen.getByRole("button", { name: /Coletar imagens do voo/ }));
+
+    expect(await screen.findByText("Não é possível iniciar a coleta")).toBeInTheDocument();
+    expect(screen.getByText(/exibindo voo-exemplo.mp4/)).toBeInTheDocument();
+    expect(screen.getByText(/Desligue o Vídeo de teste no card de vídeo/)).toBeInTheDocument();
   });
 });

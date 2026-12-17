@@ -51,6 +51,10 @@ allowed-confusables = ["×"]
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+# Nenhum caso de teste deste projeto é classe — todos são funções. Sem isto o
+# pytest tenta coletar `TestModeService` e `TestModeUnavailableError` só porque
+# o nome começa com "Test", e avisa que não conseguiu.
+python_classes = []
 
 [tool.mypy]
 python_version = "3.12"

@@ -58,7 +58,13 @@ async def test_the_preflight_lists_every_condition_with_its_fix(client):
     assert response.status_code == 200
 
     body = response.json()
-    assert {item["key"] for item in body["checks"]} == {"stream", "mediamtx", "tunnel", "disk"}
+    assert {item["key"] for item in body["checks"]} == {
+        "stream",
+        "mediamtx",
+        "tunnel",
+        "disk",
+        "test_mode",
+    }
     assert all(item["ok"] or item["fix"] for item in body["checks"])
     assert body["next_version"].startswith("v")
     assert body["defaults"]["interval_options"] == [0.5, 1.0, 2.0, 5.0]

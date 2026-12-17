@@ -6,6 +6,12 @@
  * invalidar `keys.flight.all` derruba status, coleta e pipeline juntos.
  */
 export const keys = {
+  // A sessão fica fora de qualquer domínio de propósito: ela não é assunto de
+  // nenhuma tela, é a condição para todas elas.
+  auth: {
+    all: ["auth"] as const,
+    session: () => [...keys.auth.all, "session"] as const,
+  },
   dashboard: {
     all: ["dashboard"] as const,
     summary: () => [...keys.dashboard.all, "summary"] as const,
@@ -18,6 +24,7 @@ export const keys = {
     collection: () => [...keys.flight.all, "collection"] as const,
     preflight: () => [...keys.flight.all, "preflight"] as const,
     pipeline: () => [...keys.flight.all, "pipeline"] as const,
+    testMode: () => [...keys.flight.all, "test-mode"] as const,
   },
   datasets: {
     all: ["datasets"] as const,

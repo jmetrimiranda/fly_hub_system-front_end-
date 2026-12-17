@@ -293,6 +293,167 @@ sequenceDiagram
 O que foi portado do protótipo, o que ficou de fora e o que ainda falta está em
 [Migração do M4TD](migracao-m4td.md).
 
+## Modo de teste: vídeo local no lugar do stream
+
+Para demonstrar a aplicação sem drone — ou com o operador fora de campo — um
+botão no card de vídeo troca o stream do MediaMTX por um `.mp4` gravado, em
+laço. Ele passa pelo **mesmo caminho**: leitor → detector → sobreposição →
+MJPEG. Nada da cadeia de inferência muda; o que troca é só de onde o quadro
+veio.
+
+```mermaid
+flowchart LR
+    mtx["MediaMTX"] -->|RTSP| live["RtspReader"]
+    mp4["data/samples/voo-exemplo.mp4"] -->|laço| file["FileReader"]
+    live --> slot["slot de 1 quadro<br/>(o mesmo)"]
+    file --> slot
+    slot --> worker["VideoStream<br/>detect + overlay + JPEG"]
+    worker --> mjpeg["GET /flight/stream"]
+```
+
+As duas fontes ficam atrás da mesma interface (`integrations/vision/source.py`)
+e **compartilham o registro de consumidores**: quem está assistindo continua
+contando depois da troca. Um registro por fonte faria o leitor recém-ativado se
+achar ocioso e não abrir nada — o vídeo simplesmente não apareceria.
+
+### Onde colocar o vídeo
+
+```text
+backend/data/samples/
+├── README.md          instruções, versionado
+├── .gitkeep
+└── voo-exemplo.mp4    ← ignorado pelo Git
+```
+
+O nome é exato. Não há endpoint de upload, não há configuração para editar e não
+é preciso reiniciar: o botão está desabilitado enquanto o arquivo não existir e
+habilita sozinho assim que ele aparecer.
+
+O `.mp4` fica no `.gitignore` pela mesma razão dos pesos do modelo: binário
+grande, e todo clone pagaria por ele para sempre. O protótipo M4TD **não** traz
+vídeo de amostra — foi verificado; não há nada para reaproveitar de lá.
+
+### As três garantias
+
+Este modo existe para demonstrar, e um vídeo gravado passando por voo ao vivo
+numa tela de inspeção é o pior erro possível. Três regras impedem isso, e
+nenhuma é conveniência de interface:
+
+1. **O estado persiste em `app_settings`**, como o toggle do modelo. Reiniciar o
+   backend não pode deixar a aplicação em modo de teste sem ninguém saber — nem
+   ligá-lo sozinho.
+2. **Ligar é decisão consciente, e nada a desfaz durante a execução.** Só o
+   mesmo botão desliga, com ou sem stream real no ar. A limpeza do esquecimento
+   acontece **no start**: subir com o modo ativo e o drone publicando quer dizer
+   resíduo de uma sessão anterior, e aí a aplicação sai do modo de teste e
+   registra no log como aviso.
+3. **A coleta fica bloqueada.** O `preflight` traz a condição `test_mode`, e o
+   `start` a revalida. Um dataset gerado do vídeo de exemplo entraria no banco
+   indistinguível de uma coleta real e acabaria em treinamento — o mesmo
+   problema que a marca `source` resolveu para os dados de demonstração, mas
+   aqui dá para impedir que os dados existam.
+
+Com `FLIGHT_SOURCE=fake` a limpeza do start **nunca** dispara. O probe simulado
+responde "stream no ar" sempre, e obedecê-lo apagaria a escolha de quem trabalha
+exatamente nesse modo. "Stream real disponível" só quer dizer alguma coisa
+quando há broker de verdade para perguntar.
+
+!!! note "Por que não há vigia contínuo"
+    Houve um, e ele estava errado. Desligar assim que o stream real aparecesse
+    tornava o modo inútil no caso mais comum: demonstrar a aplicação **enquanto**
+    o drone está no ar. O vídeo de teste mal aparecia e sumia.
+
+    O erro foi não separar dois casos. *Alguém acabou de ligar* é uma decisão, e
+    vale até a mesma pessoa desligar. *Ficou ligado de antes* é resíduo, e é só
+    isso que precisa morrer sozinho — o que o start já resolve, no momento em
+    que ninguém está olhando.
+
+    A consequência é assumida: dá para ficar em modo de teste com o drone ao
+    vivo por tempo indeterminado. Vale porque a interface avisa o tempo todo,
+    como está logo abaixo. Se um dia ficar claro que o aviso não basta, **o
+    problema é o aviso** — não reintroduza o vigia.
+
+### A tela não deixa dúvida
+
+| Sinal | Onde |
+| --- | --- |
+| Faixa `VÍDEO DE TESTE — NÃO É O VOO AO VIVO` | sobre o vídeo, persistente e não dispensável |
+| Borda de aviso no player | o card inteiro muda de cor |
+| `VÍDEO DE TESTE` no HUD | desenhado **no quadro** — sobrevive a print e a gravação de tela |
+| Os quatro cards esmaecidos, com nota | eles medem o stream **real**, não o arquivo |
+| Rótulo do botão | `Vídeo de teste ligado` / `desligado` |
+
+Os cards não são escondidos de propósito. Escondê-los tiraria justamente a
+informação de que o drone ainda não chegou; deixá-los normais faria "Sem sinal"
+ao lado de um vídeo passando parecer defeito da tela.
+
+### Decisões
+
+- **Arquivo local, não path alternativo no MediaMTX.** O objetivo é funcionar
+  sem nenhuma dependência externa. Um path alternativo exigiria ffmpeg
+  publicando — um terminal aberto e alguém que saiba o comando, que é
+  exatamente o que este modo remove.
+- **O ritmo é o do vídeo, não o da decodificação.** O `read()` de um arquivo
+  local não espera nada, ao contrário do socket RTSP: sem a pausa entre quadros
+  um vídeo de trinta segundos passaria em dois. O relógio é acumulado desde a
+  abertura, e não `sleep(1/fps)` por volta, para o atraso de um quadro lento não
+  virar deriva.
+- **O fim do arquivo reabre em vez de rebobinar.** Posicionar por quadro
+  (`CAP_PROP_POS_FRAMES`) depende do contêiner e falha em silêncio em alguns;
+  reabrir custa uma construção de `VideoCapture` por volta inteira do vídeo e
+  funciona sempre. A volta **não** desconecta: piscar "sem sinal" a cada laço
+  seria ruído, não informação.
+- **Arquivo ausente é indisponibilidade, não erro.** O botão fica desabilitado
+  com o caminho no tooltip. Nem placeholder inventado, nem falha silenciosa.
+
+### A cadeia, arquivo por arquivo
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Op as Operador
+    participant P as InferenceStream.tsx
+    participant H as useTestModeControls
+    participant S as flightService
+    participant R as routes/flight.py
+    participant Sv as TestModeService
+    participant DB as app_settings
+    participant V as vision/stream.py
+    participant Bus as EventBus
+
+    Op->>P: clica "Vídeo de teste desligado"
+    P->>H: testModeToggle.mutate(true)
+    H->>S: flightService.setTestMode(true)
+    S->>R: POST /api/v1/flight/test-mode
+    R->>Sv: test_mode_service.set(true)
+    Sv->>Sv: há arquivo? não → 409 TEST_MODE_UNAVAILABLE
+    Sv->>DB: grava flight.test_mode_enabled
+    Sv->>V: video.set_test_mode(true)
+    V->>V: encerra o RtspReader, sobe o FileReader
+    Sv->>Bus: publica flight.test_mode
+    Sv-->>R: TestModeState
+    Bus-->>P: evento SSE → invalida status e preflight
+    P->>Op: faixa, borda de aviso e cards esmaecidos
+    Note over Sv: daqui em diante nada mexe no estado.<br/>Só o mesmo botão desliga.
+```
+
+| Elo | Arquivo |
+| --- | --- |
+| Botão, faixa e borda | `frontend/src/components/video/InferenceStream.tsx` |
+| Cards esmaecidos e nota | `frontend/src/pages/flight/FlightPage.tsx` |
+| Hooks | `frontend/src/hooks/useFlight.ts` → `useTestMode`, `useTestModeControls` |
+| Service (front) | `frontend/src/services/api/flightService.ts` → `getTestMode`, `setTestMode` |
+| Tipos | `frontend/src/types/api.ts` → `TestModeState` |
+| Rotas | `backend/app/api/v1/routes/flight.py` → `GET`/`POST /flight/test-mode` |
+| Regra, persistência e limpeza do start | `backend/app/services/test_mode_service.py` |
+| Chamada da limpeza | `backend/app/main.py` (`lifespan`) → `TestModeService.restore()` |
+| Troca da fonte | `backend/app/services/video_service.py` → `set_test_mode()` |
+| Interface das fontes | `backend/app/integrations/vision/source.py` |
+| Leitor de arquivo | `backend/app/integrations/vision/file_reader.py` |
+| Troca mecânica e HUD | `backend/app/integrations/vision/stream.py` |
+| Guarda da coleta | `backend/app/services/collection_service.py` → `preflight()` |
+| Onde o vídeo mora | `backend/data/samples/README.md` |
+
 ## Painel de voo do Dashboard
 
 O painel da direita do Dashboard não é mais só a cena 3D. Ele acompanha a

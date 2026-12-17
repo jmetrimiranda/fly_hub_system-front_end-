@@ -6,6 +6,7 @@ import type {
   FlightStatus,
   PipelineState,
   Telemetry,
+  TestModeState,
 } from "@/types/api";
 
 /**
@@ -39,6 +40,19 @@ export const flightService = {
    */
   getTelemetry: (): Promise<Telemetry | null> =>
     api.get<Telemetry>("/flight/telemetry").then((r) => (r.status === 204 ? null : r.data)),
+
+  getTestMode: () => api.get<TestModeState>("/flight/test-mode").then((r) => r.data),
+
+  /**
+   * Alterna entre o stream ao vivo e o vídeo de teste. Só a origem dos quadros
+   * muda: o MJPEG continua sendo o mesmo endpoint, e por isso o player não
+   * precisa reabrir a conexão — o próximo quadro já vem do arquivo.
+   *
+   * O servidor recusa ligar sem arquivo em disco; a tela desabilita o botão
+   * antes disso, mas a guarda que vale é a de lá.
+   */
+  setTestMode: (enabled: boolean) =>
+    api.post<TestModeState>("/flight/test-mode", { enabled }).then((r) => r.data),
 
   /**
    * As pré-condições da coleta. O botão consulta isto para habilitar ou não, e

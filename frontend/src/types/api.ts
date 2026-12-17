@@ -36,6 +36,27 @@ export interface TimePoint {
   value: number;
 }
 
+/* --- Autenticação --------------------------------------------------------- */
+
+export interface Credentials {
+  username: string;
+  password: string;
+}
+
+/**
+ * Estado da sessão. **Não há token aqui**: ele viaja no cookie `httpOnly`, que
+ * o JavaScript não lê. `authenticated: false` é resposta normal de `/auth/me`,
+ * não erro — é assim que a interface sabe que precisa mostrar o login.
+ *
+ * Limitação registrada: a aplicação tem **uma senha só, compartilhada**. Não há
+ * usuários nem papéis, e portanto não há como saber quem fez o quê. Ver ADR 007.
+ */
+export interface AuthSession {
+  authenticated: boolean;
+  username: string | null;
+  expires_at: string | null;
+}
+
 /* --- Voo ------------------------------------------------------------------ */
 
 export interface FlightIndicators {
@@ -107,6 +128,22 @@ export interface Telemetry {
   horizontal_speed_ms: number;
   satellites: number;
   fix_type: "none" | "gps" | "rtk";
+}
+
+/**
+ * Vídeo de teste: um arquivo local em laço no lugar do stream do drone.
+ *
+ * `available` e `enabled` são independentes. Sem arquivo o modo é indisponível
+ * e o botão fica desabilitado dizendo o caminho — a tela nunca inventa um
+ * quadro de espaço reservado, que faria parecer que o vídeo não carregou.
+ */
+export interface TestModeState {
+  enabled: boolean;
+  available: boolean;
+  video_path: string;
+  video_name: string;
+  /** Frase pronta para o operador. Sempre preenchida. */
+  message: string;
 }
 
 /**

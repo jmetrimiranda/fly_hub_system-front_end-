@@ -36,6 +36,10 @@ const INVALIDATION_MAP: Record<string, readonly (readonly unknown[])[]> = {
   // então sem invalidá-la o modal seguinte ofereceria o número errado.
   "collection.discarded": [keys.flight.collection(), keys.flight.preflight(), keys.datasets.all],
   "pipeline.status": [keys.flight.pipeline()],
+  // A origem do vídeo mudou, por clique aqui ou em outra aba. Além do próprio
+  // estado, a guarda da coleta muda junto: ela bloqueia enquanto o modo está
+  // ligado, e liberar o botão depende de invalidá-la aqui.
+  "flight.test_mode": [keys.flight.testMode(), keys.flight.status(), keys.flight.preflight()],
   // Alguém copiou um best.pt para models/, ou ligou/desligou a inferência. O
   // badge sobre o vídeo sai de `flight.status`, e o painel do modelo da sua
   // própria chave — os dois precisam saber.
@@ -51,7 +55,10 @@ export function useServerEvents() {
   const sourceRef = useRef<EventSource | null>(null);
 
   useEffect(() => {
-    const source = new EventSource(eventsUrl());
+    // `withCredentials` pelo mesmo motivo do axios: em desenvolvimento a API
+    // está em outra origem, e sem isto o cookie de sessão não acompanha a
+    // abertura do canal — que o backend recusa com 401 como qualquer rota.
+    const source = new EventSource(eventsUrl(), { withCredentials: true });
     sourceRef.current = source;
 
     source.onopen = () => setLive(true);

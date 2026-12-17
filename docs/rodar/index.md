@@ -4,6 +4,13 @@ Guia prático, do zero ao navegador aberto. Para arquitetura e decisões, veja o
 resto desta documentação; para entregar um modelo treinado, veja
 [Onde colocar o peso do modelo](../modelo/index.md).
 
+!!! info "Isto é desenvolvimento"
+    Uvicorn com `--reload`, Vite em modo dev, MediaMTX pelo `start.sh` do M4TD —
+    tudo dependendo de terminal aberto. A instalação que sobe no boot e responde
+    por HTTPS na internet é outra, e está em
+    [A aplicação em produção](producao.md). Os dois caminhos **não** convivem na
+    mesma máquina: os dois MediaMTX disputariam as mesmas portas.
+
 **Toda linha de comando aqui é marcada com onde ela roda:**
 
 - 🖥️ **HOST** — seu terminal normal, em `~/Desktop/git_repositories/fly_hub_system-front_end-`
@@ -127,10 +134,123 @@ docker compose -f docker-compose.yml -f .devcontainer/docker-compose.devcontaine
 ```bash
 # 🖥️ HOST
 curl -s localhost:8000/api/v1/health
-curl -s localhost:8000/api/v1/flight/status | python3 -m json.tool
+```
+
+O health check é a única rota da API que responde sem login. Qualquer outra
+devolve `401` — e isso é o esperado:
+
+```bash
+# 🖥️ HOST
+curl -s localhost:8000/api/v1/flight/status
+# {"error":{"code":"AUTH_REQUIRED", ...}}
+```
+
+Para consultar a API pelo terminal, entre primeiro e guarde o cookie:
+
+```bash
+# 🖥️ HOST
+curl -s -c /tmp/flyhub.cookie -X POST localhost:8000/api/v1/auth/login \
+  -H 'content-type: application/json' \
+  -d "{\"username\":\"$AUTH_USER\",\"password\":\"$AUTH_PASSWORD\"}"
+
+curl -s -b /tmp/flyhub.cookie localhost:8000/api/v1/flight/status | python3 -m json.tool
 ```
 
 Abra `http://localhost:5173`.
+
+---
+
+## Login
+
+A aplicação inteira fica atrás de uma tela de login. **Uma senha, compartilhada,
+sem usuários nem papéis** — a decisão e o que ela custa estão no
+[ADR 007](../decisions/007-autenticacao-senha-unica.md). O resumo do custo:
+
+!!! warning "Não há como saber quem fez o quê"
+    Duas pessoas com a mesma senha são indistinguíveis no log, na coleta que
+    iniciou e no dataset que sumiu. Enquanto houver **um** operador isso é
+    aceitável. No dia em que houver dois e a pergunta importar, a resposta é um
+    modelo de usuários de verdade — não um segundo `AUTH_USER`.
+
+As credenciais saem do `.env`, nunca do código:
+
+```bash
+# 🖥️ HOST — .env
+AUTH_USER=porto
+AUTH_PASSWORD=31415926
+```
+
+### Trocar a senha
+
+```bash
+# 🖥️ HOST
+sed -i 's/^AUTH_PASSWORD=.*/AUTH_PASSWORD=a-nova-senha/' .env
+dcf up -d --force-recreate backend
+```
+
+O `--force-recreate` **não é opcional**: o `env_file` do Compose é lido uma vez,
+quando o container é criado, e um `restart` reaproveita o mesmo container com os
+valores antigos. É a armadilha descrita em *Mudei o `.env` e nada mudou*, abaixo.
+
+No Dev Container, quem roda o uvicorn à mão é você: `Ctrl+C` no terminal do
+servidor e subir de novo já basta.
+
+Trocar a senha **não** derruba quem está com sessão aberta: o cookie foi
+assinado e continua valendo até vencer. Para invalidar todas as sessões agora,
+troque também o `SECRET_KEY` — é dele que sai a chave de assinatura.
+
+### Os valores do `.env.example` são exemplo
+
+`porto` / `31415926` estão no repositório, e o que está no repositório é
+público. **Troque os dois antes de expor a aplicação na internet.**
+
+Vazios, a aplicação sobe normalmente e recusa todo login, dizendo o motivo na
+tela — não há par embutido no código, que seria a senha real de toda instalação
+que esquecesse de trocá-lo.
+
+### Ajustes
+
+| Variável | Padrão | O que é |
+| --- | --- | --- |
+| `AUTH_SESSION_HOURS` | `12` | Validade do cookie. Vencido, volta ao login |
+| `AUTH_MAX_ATTEMPTS` | `5` | Erros seguidos do mesmo IP antes do bloqueio |
+| `AUTH_LOCKOUT_MINUTES` | `15` | Quanto dura o bloqueio |
+
+O bloqueio conta por endereço e vive em memória: reiniciar o backend zera. É
+proposital — o que se protege é uma janela de quinze minutos, e persistir isso
+custaria migration e escrita a cada tentativa errada.
+
+### Em produção, atrás de proxy
+
+Duas coisas dependem de o backend enxergar a requisição original:
+
+```bash
+uvicorn app.main:app --proxy-headers --forwarded-allow-ips=<ip-do-proxy>
+```
+
+- O cookie só sai com `Secure` se o backend souber que a requisição chegou por
+  HTTPS. Sem isso, um site com TLS marcaria o próprio cookie como inseguro.
+- O bloqueio por tentativas usa `request.client.host`. Sem `--proxy-headers`
+  esse é o IP do proxy, e **o mundo inteiro compartilha um contador**: cinco
+  erros de qualquer pessoa trancariam todas as outras.
+
+O `X-Forwarded-For` não é lido pela aplicação de propósito: o cabeçalho é
+escolhido por quem chama, e confiar nele deixaria cada tentativa inventar um IP
+novo — pior que não limitar nada.
+
+### Sessões caem a cada reinício
+
+Sintoma: todo mundo precisa entrar de novo depois de subir o backend. Causa:
+`SECRET_KEY` vazia. Sem ela a chave que assina a sessão é sorteada a cada
+processo, e o log avisa:
+
+```
+warning  auth_sessao_efemera  motivo=SECRET_KEY não definida
+```
+
+Ao contrário das credenciais do Roboflow, aqui a aplicação **não** recusa subir:
+o estrago seria trancar tudo para evitar um inconveniente. Defina `SECRET_KEY`
+e o problema some.
 
 ---
 
@@ -203,6 +323,26 @@ chamadas.
 
 Para ver a sequência de decolagem, é preciso partir de desconectado: `Ctrl+C` no
 uvicorn (o painel cai para `EM SOLO`) e subir de novo.
+
+### Vídeo de teste
+
+O modo simulado dá telemetria, mas não dá imagem: sem drone publicando não há
+quadro nenhum, e o player fica no aviso de "sem sinal". Para demonstrar a tela
+Voo inteira — vídeo, detecção, HUD e a tabela CONEXÃO — copie um `.mp4` para:
+
+```text
+backend/data/samples/voo-exemplo.mp4
+```
+
+O botão **Vídeo de teste**, no card de vídeo, habilita sozinho assim que o
+arquivo existir — sem reiniciar e sem configurar nada. O arquivo não vai para o
+Git; as instruções completas estão em `backend/data/samples/README.md` e o
+desenho em [Voo e coleta](../flight.md#modo-de-teste-video-local-no-lugar-do-stream).
+
+Com o modo ligado a tela avisa em quatro lugares que aquilo **não** é o voo ao
+vivo e a coleta fica bloqueada. Ele permanece até você desligá-lo — inclusive
+com o drone transmitindo, que é o caso mais comum de demonstração. Reiniciar o
+backend com o stream real no ar sai do modo de teste e registra no log.
 
 ---
 
@@ -411,6 +551,25 @@ Os dois casos mais comuns: o arquivo não está em `models/` na raiz do
 repositório, ou a inferência está **desligada** no toggle da tela Voo — o badge
 diz `MODELO DESLIGADO — vídeo cru`, e o estado sobrevive a reinício de
 propósito.
+
+### `mediamtx` do Compose brigando com o MediaMTX do M4TD
+
+O `docker-compose.yml` traz um serviço `mediamtx`, e o M4TD sobe **outro** no
+host, pelo `./start.sh`. Os dois disputam as portas 1935, 8554 e 9997 — e é o do
+host que tem o stream de verdade, porque é nele que o FlightHub publica.
+
+Por isso `mediamtx` foi tirado do `runServices` do `.devcontainer/devcontainer.json`
+nesta máquina: com o do host no ar, subir o do Compose junto só produz conflito
+de porta e um broker vazio respondendo no lugar do certo.
+
+**Em Codespaces vale o contrário:** lá não há MediaMTX no host, e o serviço do
+Compose é o único broker disponível — sem ele, `FLIGHT_SOURCE=real` não acha
+nada.
+
+Hoje isso é decidido editando o `runServices` à mão, por ambiente. Não há
+solução definitiva no repositório, e resolver de vez está fora do escopo da
+tarefa que registrou esta nota. Se o `dcf ps` mostrar `mediamtx` de pé numa
+máquina que também roda o M4TD, é este o caso.
 
 ### Cards do Dashboard zerados
 

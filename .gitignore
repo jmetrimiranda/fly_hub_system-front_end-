@@ -18,6 +18,10 @@ dist/
 .env
 .env.*
 !.env.example
+# Exceção: o build de produção do frontend não carrega segredo nenhum, só o
+# caminho relativo da API. Versionado para que `npm run build` produza sempre o
+# mesmo pacote, independente do shell de quem roda.
+!frontend/.env.production
 *.pem
 *.key
 
@@ -25,6 +29,18 @@ dist/
 data/
 !data/.gitkeep
 *.glb.backup
+
+# Exceção dentro de `data/`: a pasta do vídeo de exemplo do modo de teste. A
+# pasta e o README são versionados — quem clona precisa saber onde pôr o
+# arquivo —, o vídeo não, pela mesma razão dos pesos: binário grande, e todo
+# clone pagaria por ele. Reincluir exige desfazer a exclusão de cada diretório
+# pai: o Git não olha dentro de uma pasta ignorada.
+!backend/data/
+backend/data/*
+!backend/data/samples/
+backend/data/samples/*
+!backend/data/samples/.gitkeep
+!backend/data/samples/README.md
 
 # Pesos do modelo: dezenas de MB, trocados a cada treino. No Git comum o
 # repositório incharia e todo clone pagaria por cada treino já feito, para
@@ -46,3 +62,6 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# artefato de build do TypeScript
+*.tsbuildinfo

@@ -12,3 +12,4 @@ poder discordar de forma informada.
 | [004](004-split-temporal.md) | Split temporal com embargo | Aceita |
 | [005](005-design-system.md) | Chakra UI em vez do template Purity | Aceita |
 | [006](006-telemetria-no-evento.md) | Telemetria posicional viaja dentro do evento SSE | Aceita |
+| [007](007-autenticacao-senha-unica.md) | Uma senha única, sem modelo de usuários | Aceita |

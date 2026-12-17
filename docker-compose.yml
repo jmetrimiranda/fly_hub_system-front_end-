@@ -51,6 +51,13 @@ services:
       # o `up -d` recriá-lo. Vazio é válido — a aplicação sobe e recusa gravar
       # credencial do Roboflow, dizendo o motivo na tela.
       SECRET_KEY: "${SECRET_KEY:-}"
+      # Aqui pelo mesmo motivo do SECRET_KEY: trocar a senha é justamente a
+      # mudança que se faz com o container de pé, e é a forma `${VAR:-}` que
+      # faz o `up -d` recriá-lo. Vazios são válidos — a aplicação sobe e recusa
+      # todo login, dizendo o motivo. Ver ADR 007.
+      AUTH_USER: "${AUTH_USER:-}"
+      AUTH_PASSWORD: "${AUTH_PASSWORD:-}"
+      AUTH_SESSION_HOURS: "${AUTH_SESSION_HOURS:-12}"
       # Onde o peso entregue é lido. O volume `./models` abaixo é o que faz
       # este caminho existir dentro do container. Ver models/README.md.
       MODELS_DIR: "${MODELS_DIR:-/models}"

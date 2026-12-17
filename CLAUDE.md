@@ -44,6 +44,11 @@ Rota com mais de cinco linhas provavelmente tem regra de negócio no lugar errad
    broker (iniciar coleta, iniciar pipeline) usam `require_broker()`.
 7. **Evento SSE não carrega o dado.** Ele diz "isto mudou" e o TanStack Query
    revalida. Assim payload e endpoint não podem divergir.
+8. **Toda rota sob `/api/v1` exige sessão.** As exceções são quatro e moram numa
+   lista só, em `api/middleware.py`: `/auth/login`, `/auth/logout`, `/auth/me` e
+   `/health`. Rota nova nasce protegida — não acrescente exceção sem ler o
+   ADR 007. Nos testes, a fixture `client` já entra autenticada; `anon_client` é
+   quem testa a porta.
 
 ## Ordem ao implementar algo novo
 
@@ -125,6 +130,30 @@ Toda linha de `datasets`, `inspections`, `model_metrics` e `sap_notes` carrega
 data, id ou padrão de nome. `python -m app.db.seed --clear` e
 `DELETE /api/v1/admin/seed` compartilham a mesma regra, em
 `services/demo_data_service.py`.
+
+O **modo de teste** da tela Voo é o mesmo problema um passo antes: ele exibe
+`backend/data/samples/voo-exemplo.mp4` em laço no lugar do stream, e a coleta é
+**bloqueada** enquanto estiver ligado — um dataset saído dali entraria no banco
+indistinguível de uma coleta real. Aqui dá para impedir que os dados existam, e
+é o que se faz. Ligar é decisão consciente e **nada desfaz durante a execução**
+— demonstrar com o drone no ar é o caso mais comum. A limpeza do esquecimento
+acontece no start: modo ativo mais stream real disponível é resíduo de outra
+sessão. Não reintroduza vigia contínuo. O estado mora em `app_settings` e a
+troca de fonte é mecânica, em `integrations/vision/`. Ver
+`services/test_mode_service.py` e `docs/flight.md`.
+
+## Autenticação
+
+Uma senha única, compartilhada, vinda do `.env` (`AUTH_USER`/`AUTH_PASSWORD`).
+Não há usuários, papéis nem perfis, e **não há como saber quem fez o quê** — a
+decisão e o preço estão no ADR 007. Se surgir a necessidade de distinguir
+pessoas, a resposta é um modelo de usuários de verdade, não um segundo
+`AUTH_USER`.
+
+O guarda é middleware ASGI puro, e não `@app.middleware("http")`: o
+`BaseHTTPMiddleware` embrulha a resposta, e o MJPEG e o SSE não sobrevivem a
+isso. Ele também precisa ficar **por dentro** do CORS — no Starlette o último
+`add_middleware` é o mais externo, então em `main.py` o guarda vem primeiro.
 
 ## Ambiente
 

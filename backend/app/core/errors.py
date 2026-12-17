@@ -54,6 +54,60 @@ class ConflictError(AppError):
     http_status = status.HTTP_409_CONFLICT
 
 
+class AuthRequiredError(AppError):
+    """Rota protegida alcançada sem sessão válida.
+
+    Mesmo código para "não mandou cookie" e "o cookie expirou": a interface
+    reage igual nos dois — volta para o login —, e distinguir só ajudaria quem
+    está sondando a porta.
+    """
+
+    code = "AUTH_REQUIRED"
+    message = "Sessão expirada ou ausente. Entre novamente."
+    http_status = status.HTTP_401_UNAUTHORIZED
+
+
+class InvalidCredentialsError(AppError):
+    """Usuário ou senha errados.
+
+    A mensagem **nunca** distingue os dois. "Usuário não existe" entrega metade
+    do par a quem está tentando, e com uma senha única a outra metade é tudo.
+    """
+
+    code = "INVALID_CREDENTIALS"
+    message = "Usuário ou senha inválidos."
+    http_status = status.HTTP_401_UNAUTHORIZED
+
+
+class TooManyAttemptsError(AppError):
+    """Bloqueio por tentativas erradas do mesmo IP.
+
+    Os detalhes levam quanto falta: um "bloqueado" sem prazo faz quem errou a
+    senha ficar tentando, o que é exatamente o que o bloqueio quer impedir.
+    """
+
+    code = "TOO_MANY_ATTEMPTS"
+    message = "Tentativas demais. Aguarde antes de tentar de novo."
+    http_status = status.HTTP_429_TOO_MANY_REQUESTS
+
+
+class AuthNotConfiguredError(AppError):
+    """`AUTH_USER`/`AUTH_PASSWORD` ausentes no `.env`.
+
+    Dito em voz alta, e não escondido atrás de "credenciais inválidas": não há
+    o que um atacante ganhe sabendo disto — não existe senha para adivinhar —,
+    e quem está de fato instalando precisa da causa, não de um enigma.
+    """
+
+    code = "AUTH_NOT_CONFIGURED"
+    message = (
+        "AUTH_USER e AUTH_PASSWORD não estão definidos no .env. Sem eles ninguém "
+        "entra. Defina os dois e recrie o container do backend "
+        "(up -d --force-recreate backend)."
+    )
+    http_status = status.HTTP_503_SERVICE_UNAVAILABLE
+
+
 class FlyHubUnavailableError(AppError):
     code = "FLYHUB_UNAVAILABLE"
     message = "Não foi possível conectar ao FlightHub. Verifique o endereço e o túnel."
@@ -97,6 +151,18 @@ class PreflightError(ConflictError):
 
     code = "COLLECTION_PREFLIGHT"
     message = "Não é possível iniciar a coleta."
+
+
+class TestModeUnavailableError(ConflictError):
+    """Modo de teste pedido sem vídeo de exemplo em disco.
+
+    Conflito com o estado atual, não erro de entrada: o pedido é válido e volta
+    a ser atendível assim que alguém copiar o arquivo para a pasta. A mensagem
+    carrega o caminho — um "indisponível" seco faria procurar no lugar errado.
+    """
+
+    code = "TEST_MODE_UNAVAILABLE"
+    message = "Não há vídeo de teste para exibir."
 
 
 class SplitError(AppError):

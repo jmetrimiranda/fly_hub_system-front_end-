@@ -7,7 +7,7 @@ from fastapi import APIRouter, Response, status
 from fastapi.responses import StreamingResponse
 from sse_starlette.sse import EventSourceResponse
 
-from app.api.v1.deps import CollectionDep, FlightDep
+from app.api.v1.deps import CollectionDep, FlightDep, TestModeDep
 from app.core.events import bus
 from app.schemas.common import ErrorResponse
 from app.schemas.flight import (
@@ -18,6 +18,8 @@ from app.schemas.flight import (
     FlightStatus,
     PipelineState,
     Telemetry,
+    TestModeState,
+    TestModeToggle,
 )
 from app.services.pipeline_service import PipelineService
 from app.services.video_service import MEDIA_TYPE, STREAM_HEADERS, VideoService
@@ -97,6 +99,36 @@ async def stream_events() -> EventSourceResponse:
 
     asyncio.create_task(heartbeat())  # noqa: RUF006
     return EventSourceResponse(publisher())
+
+
+# --- modo de teste -----------------------------------------------------------
+
+
+@router.get("/test-mode", response_model=TestModeState, summary="Vídeo de teste")
+async def get_test_mode(service: TestModeDep) -> TestModeState:
+    """Se o vídeo de teste está em exibição e se há arquivo para exibir.
+
+    `available` e `enabled` são independentes: sem arquivo o modo é
+    indisponível, e a resposta traz o caminho onde ele deve ser colocado.
+    """
+    return await service.state()
+
+
+@router.post(
+    "/test-mode",
+    response_model=TestModeState,
+    responses=ERRORS,
+    summary="Alternar entre o stream ao vivo e o vídeo de teste",
+)
+async def set_test_mode(payload: TestModeToggle, service: TestModeDep) -> TestModeState:
+    """Troca a origem dos quadros. Só ela — a cadeia detector → MJPEG não muda.
+
+    A escolha é persistida e **nada a desfaz durante a execução**: ligar vale até
+    alguém desligar, com ou sem stream real no ar. Quem limpa o esquecimento
+    entre sessões é a verificação do start. Enquanto estiver ligado, a coleta é
+    recusada pelo `preflight`.
+    """
+    return await service.set(payload.enabled)
 
 
 # --- coleta ------------------------------------------------------------------
